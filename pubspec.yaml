@@ -36,35 +36,35 @@ dependencies:
   cupertino_icons: ^1.0.8
   
   # Audio playback
-  audioplayers: ^6.0.0
+  audioplayers: ^6.1.0
   
   # HTTP requests for API calls
-  http: ^1.2.0
+  http: ^1.2.2
   
   # YouTube audio extraction
-  youtube_explode_dart: ^2.0.0
+  youtube_explode_dart: ^2.5.3
   
   # Typography
-  google_fonts: ^6.2.1
+  google_fonts: ^6.3.3
   
   # Supabase for backend
-  supabase_flutter: ^2.5.0
+  supabase_flutter: ^2.8.3
   
   # Supabase Auth UI - pre-built authentication screens
-  supabase_auth_ui: ^0.4.0
+  supabase_auth_ui: ^0.4.4
   
   # Shared preferences for local storage
-  shared_preferences: ^2.2.3
+  shared_preferences: ^2.3.3
   
   # File system access
-  path_provider: ^2.1.1
-  permission_handler: ^11.3.1
+  path_provider: ^2.1.5
+  permission_handler: ^11.4.0
   
   # Audio metadata reading (using file_picker instead)
   # flutter_audio_query: ^1.0.0
   
   # File picker for local files
-  file_picker: ^8.0.0+1
+  file_picker: ^8.3.7
 
 dev_dependencies:
   flutter_test:

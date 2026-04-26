@@ -41,13 +41,20 @@ jobs:
       run: flutter clean
     
     - name: Get Dependencies
-      run: flutter pub get
+      run: |
+        flutter pub get
+        flutter pub upgrade --major-versions || true
     
     - name: Check Gradle Wrapper
       run: |
         cd android
         chmod +x gradlew
         ./gradlew --version
+    
+    - name: Pre-download Gradle Dependencies
+      run: |
+        cd android
+        ./gradlew dependencies || true
     
     - name: Build APK (All Architectures)
       run: |
