@@ -1,0 +1,57 @@
+📱 CONNECT YOUR PHONE - SUPER SIMPLE GUIDE
+==========================================
+
+ON YOUR PHONE:
+--------------
+
+1. Settings → About phone → Tap "Build number" 7 times
+   ✅ You'll see: "You are now a developer!"
+
+2. Settings → Developer options → Turn ON "USB debugging"
+   ✅ Toggle should be blue/green
+
+3. Connect phone to computer with USB cable
+   ✅ Popup appears: "Allow USB debugging?" → Tap OK
+
+
+ON YOUR COMPUTER:
+-----------------
+
+4. Open PowerShell or Command Prompt
+
+5. Type: flutter devices
+   ✅ You should see your phone listed!
+
+6. Type: cd haseeb
+
+7. Type: flutter run
+   ✅ App builds and installs on your phone!
+
+8. Wait 1-2 minutes for first build
+
+9. App opens on your phone automatically! 🎉
+
+10. Test audio - it will work perfectly! 🎵
+
+
+THAT'S IT! 
+----------
+Total time: 2 minutes
+Much faster than emulator!
+
+
+TROUBLESHOOTING:
+----------------
+Phone not showing?
+→ Try different USB cable
+→ Try different USB port
+→ Check phone screen for popup
+→ Make sure USB debugging is ON
+
+
+NEED MORE HELP?
+---------------
+Open: CONNECT_PHONE_GUIDE.md
+
+
+==========================================
