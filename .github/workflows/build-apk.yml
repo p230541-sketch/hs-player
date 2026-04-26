@@ -2,6 +2,8 @@ name: Build APK
 
 on:
   workflow_dispatch:  # Manual trigger only
+  push:
+    branches: [ main ]  # Also build on push to main
 
 jobs:
   build:
@@ -23,6 +25,7 @@ jobs:
       uses: subosito/flutter-action@v2
       with:
         channel: 'stable'
+        flutter-version: '3.24.0'
         cache: true
     
     - name: Flutter Doctor
@@ -32,6 +35,7 @@ jobs:
       run: |
         echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
         echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
+        cat android/local.properties
     
     - name: Clean
       run: flutter clean
@@ -39,19 +43,49 @@ jobs:
     - name: Get Dependencies
       run: flutter pub get
     
-    - name: Build APK
+    - name: Check Gradle Wrapper
+      run: |
+        cd android
+        chmod +x gradlew
+        ./gradlew --version
+    
+    - name: Build APK (All Architectures)
       run: |
         flutter build apk --release \
-          --target-platform android-arm64 \
-          --no-tree-shake-icons \
           --verbose
       env:
-        GRADLE_OPTS: "-Xmx2g -XX:MaxMetaspaceSize=512m"
+        GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
     
-    - name: Upload APK
+    - name: List Build Outputs
+      if: always()
+      run: |
+        echo "=== Build outputs ==="
+        ls -la build/app/outputs/flutter-apk/ || echo "No APK directory found"
+    
+    - name: Upload APK (Fat APK)
       if: success()
       uses: actions/upload-artifact@v4
       with:
-        name: app-release
+        name: vibestream-release
+        path: build/app/outputs/flutter-apk/app-release.apk
+        retention-days: 30
+    
+    - name: Upload APK (ARM64)
+      if: success()
+      uses: actions/upload-artifact@v4
+      with:
+        name: vibestream-arm64
         path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+        retention-days: 30
+        if-no-files-found: ignore
+    
+    - name: Upload Build Logs
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: build-logs
+        path: |
+          build/app/outputs/logs/
+          android/app/build/outputs/logs/
         retention-days: 7
+        if-no-files-found: ignore
