@@ -1,16 +1,15 @@
 name: Build APK
 
 on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+  workflow_dispatch:  # Manual trigger only
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     
     steps:
-    - name: Checkout code
+    - name: Checkout
       uses: actions/checkout@v4
     
     - name: Setup Java
@@ -18,6 +17,7 @@ jobs:
       with:
         distribution: 'zulu'
         java-version: '17'
+        cache: 'gradle'
     
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
@@ -25,24 +25,27 @@ jobs:
         channel: 'stable'
         cache: true
     
-    - name: Get dependencies
+    - name: Flutter Doctor
+      run: flutter doctor -v
+    
+    - name: Clean
+      run: flutter clean
+    
+    - name: Get Dependencies
       run: flutter pub get
     
-    - name: Disable analytics
-      run: flutter config --no-analytics
-    
-    - name: Build APK (with error handling)
+    - name: Build APK
       run: |
-        flutter build apk --release --verbose || flutter build apk --release --no-tree-shake-icons --verbose
-      continue-on-error: false
-    
-    - name: List build outputs
-      run: ls -la build/app/outputs/flutter-apk/ || echo "Build directory not found"
+        flutter build apk --release \
+          --target-platform android-arm64 \
+          --no-tree-shake-icons
+      env:
+        GRADLE_OPTS: "-Xmx2g -XX:MaxMetaspaceSize=512m"
     
     - name: Upload APK
-      uses: actions/upload-artifact@v4
       if: success()
+      uses: actions/upload-artifact@v4
       with:
-        name: vibestream-apk
-        path: build/app/outputs/flutter-apk/*.apk
-        retention-days: 30
+        name: app-release
+        path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+        retention-days: 7
