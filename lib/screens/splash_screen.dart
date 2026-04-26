@@ -20,6 +20,7 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _scaleAnimation;
   late Animation<double> _rotateAnimation;
   late Animation<double> _pulseAnimation;
+  // ignore: unused_field
   late Animation<double> _fadeAnimation;
 
   @override

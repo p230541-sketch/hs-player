@@ -34,6 +34,7 @@ class YouTubeService {
   }
   
   /// Generate mock search results for web platform
+  // ignore: unused_element
   List<SearchResult> _getMockResults(String query) {
     final lowerQuery = query.toLowerCase();
     
@@ -184,8 +185,15 @@ class YouTubeService {
     try {
       final manifest = await _yt.videos.streamsClient.getManifest(videoId);
       
-      // Get the best audio-only stream
-      final audioStream = manifest.audioOnly.withHighestBitrate();
+      // Prefer mp4/m4a audio streams as they have better compatibility 
+      // with Windows Media Foundation compared to WebM/Opus, which can throw 
+      // 80070005 Access is Denied when the necessary codecs are missing.
+      final audioOnly = manifest.audioOnly;
+      final mp4Streams = audioOnly.where((s) => s.container.name == 'mp4' || s.container.name == 'm4a');
+      
+      final audioStream = mp4Streams.isNotEmpty 
+          ? mp4Streams.withHighestBitrate() 
+          : audioOnly.withHighestBitrate();
       
       return audioStream.url.toString();
     } catch (e) {

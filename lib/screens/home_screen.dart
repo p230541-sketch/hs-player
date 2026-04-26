@@ -19,8 +19,6 @@ class HomeScreen extends StatelessWidget {
         children: [
           _Greeting(),
           const SizedBox(height: 18),
-          _QuickGrid(items: recentlyPlayed.take(6).toList()),
-          const SizedBox(height: 28),
           const _DailyMixHero(),
           const SizedBox(height: 30),
           _SectionHeader(
@@ -100,78 +98,6 @@ class _Greeting extends StatelessWidget {
   }
 }
 
-class _QuickGrid extends StatelessWidget {
-  final List<Playlist> items;
-  const _QuickGrid({required this.items});
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        mainAxisExtent: 56,
-      ),
-      itemBuilder: (context, i) {
-        final p = items[i];
-        return BouncingWrapper(
-          onTap: () {
-            AppScope.of(context).playList(playlistTracks);
-            showSnack(
-              context,
-              'Playing ${p.title}',
-              icon: Icons.play_arrow_rounded,
-            );
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceAlt,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppColors.divider.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(9),
-                    bottomLeft: Radius.circular(9),
-                  ),
-                  child: CoverArt(
-                    colors: p.coverColors,
-                    size: 56,
-                    radius: 0,
-                    seed: i + 100,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    p.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
 
 class _SectionHeader extends StatelessWidget {
   final String title;
@@ -280,17 +206,35 @@ class _HorizontalList extends StatelessWidget {
 class _DailyMixHero extends StatelessWidget {
   const _DailyMixHero();
 
+  Future<void> _playDailyMix(BuildContext context) async {
+    showSnack(
+      context,
+      'Fetching Daily Mix from YouTube...',
+      icon: Icons.sync_rounded,
+    );
+    final controller = AppScope.of(context, listen: false);
+    final success = await controller.playDailyMix();
+    if (!context.mounted) return;
+    if (success) {
+      showSnack(
+        context,
+        'Playing Daily Mix!',
+        icon: Icons.play_arrow_rounded,
+      );
+    } else {
+      showSnack(
+        context,
+        'Failed to fetch mix, playing default tracks',
+        icon: Icons.error_outline_rounded,
+      );
+      controller.playList(playlistTracks);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BouncingWrapper(
-      onTap: () {
-        AppScope.of(context).playList(playlistTracks);
-        showSnack(
-          context,
-          'Playing Daily Mix 1',
-          icon: Icons.play_arrow_rounded,
-        );
-      },
+      onTap: () => _playDailyMix(context),
       child: Container(
         height: 180,
         decoration: BoxDecoration(
@@ -390,14 +334,7 @@ class _DailyMixHero extends StatelessWidget {
                 right: 18,
                 bottom: 18,
                 child: GestureDetector(
-                  onTap: () {
-                    AppScope.of(context).playList(playlistTracks);
-                    showSnack(
-                      context,
-                      'Playing Daily Mix 1',
-                      icon: Icons.play_arrow_rounded,
-                    );
-                  },
+                  onTap: () => _playDailyMix(context),
                   child: Container(
                     width: 50,
                     height: 50,

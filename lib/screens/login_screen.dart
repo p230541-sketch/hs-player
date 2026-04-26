@@ -22,7 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return SupabaseConfig.redirectUrl;
     }
     // For desktop/web, use Supabase default
-    return null ?? '${SupabaseConfig.supabaseUrl}/auth/v1/callback';
+    return '${SupabaseConfig.supabaseUrl}/auth/v1/callback';
   }
   @override
   void initState() {

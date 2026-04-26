@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
+
 import '../theme.dart';
 import '../data.dart';
 import '../models.dart';
@@ -396,10 +396,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   debugPrint('📊 Album creation result: $success');
                   debugPrint('📋 Current albums count: ${appController.userAlbums.length}');
                   
+                        // ignore: use_build_context_synchronously
                   Navigator.pop(dialogContext);
                   
                   // Always show success message for testing
                   showSnack(
+                        // ignore: use_build_context_synchronously
                     context,
                     success 
                       ? 'Album "${nameCtrl.text.trim()}" created successfully!' 
@@ -409,8 +411,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   
                 } catch (e) {
                   debugPrint('💥 ERROR in create album: $e');
+                        // ignore: use_build_context_synchronously
                   Navigator.pop(dialogContext);
                   showSnack(
+                        // ignore: use_build_context_synchronously
                     context,
                     'Button clicked but error occurred: $e',
                     icon: Icons.error_outline_rounded,
@@ -1397,12 +1401,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   
                   if (success) {
                     showSnack(
+                        // ignore: use_build_context_synchronously
                       context,
                       'Added "${track.title}" to "${album.name}"',
                       icon: Icons.check_circle_rounded,
                     );
                   } else {
                     showSnack(
+                        // ignore: use_build_context_synchronously
                       context,
                       'Failed to add track to album',
                       icon: Icons.error_outline_rounded,

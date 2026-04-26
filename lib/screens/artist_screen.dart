@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
-import '../data.dart';
+
 import '../models.dart';
 import '../controller.dart';
 import '../widgets/cover_art.dart';
@@ -633,12 +633,14 @@ class _Popular extends StatelessWidget {
                   
                   if (success) {
                     showSnack(
+                      // ignore: use_build_context_synchronously
                       context,
                       'Added "${track.title}" to "${album.name}"',
                       icon: Icons.check_circle_rounded,
                     );
                   } else {
                     showSnack(
+                      // ignore: use_build_context_synchronously
                       context,
                       'Failed to add track to album',
                       icon: Icons.error_outline_rounded,

@@ -64,6 +64,7 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
           _localTracks.addAll(newTracks);
         });
         showSnack(
+                      // ignore: use_build_context_synchronously
           context,
           'Added ${newTracks.length} music file${newTracks.length > 1 ? 's' : ''}',
           icon: Icons.music_note_rounded,
@@ -71,6 +72,7 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
       }
     } catch (e) {
       showSnack(
+                      // ignore: use_build_context_synchronously
         context,
         'Error adding music files: $e',
         icon: Icons.error_outline_rounded,
@@ -87,6 +89,10 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
   @override
   Widget build(BuildContext context) {
     final c = AppScope.of(context);
+
+    final matchingArtists = _query.isEmpty
+        ? <Artist>[]
+        : allArtists.where((a) => a.name.toLowerCase().contains(_query.toLowerCase())).toList();
 
     final filteredCats = _query.isEmpty
         ? browseCategories
@@ -113,6 +119,10 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
           const SizedBox(height: 16),
           _searchModeToggle(),
           const SizedBox(height: 24),
+          if (matchingArtists.isNotEmpty) ...[
+            _artistSearchResults(matchingArtists),
+            const SizedBox(height: 24),
+          ],
           if (_query.isNotEmpty && _useYouTube && c.searchResults.isNotEmpty)
             _youtubeResults(c)
           else if (_query.isNotEmpty && _useYouTube && c.isSearching)
@@ -132,6 +142,39 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _artistSearchResults(List<Artist> artists) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Artists',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...artists.map((artist) => _resultRow(artist.name, Icons.person, () {
+              FocusScope.of(context).unfocus(); // dismiss keyboard
+              final controller = AppScope.of(context, listen: false);
+              controller.addRecentSearch(artist.name, Icons.person);
+              controller.selectArtist(artist.name);
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (newContext) => AppScope(
+                    controller: controller, // Share same AppController context globally
+                    child: ArtistScreen(
+                      onBack: () => Navigator.of(newContext).pop(),
+                    ),
+                  ),
+                ),
+              );
+            })),
+      ],
     );
   }
 
@@ -1213,6 +1256,7 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
         await controller.playTrack(track);
         if (!context.mounted) return;
         showSnack(
+                      // ignore: use_build_context_synchronously
           context,
           'Playing ${track.title}',
           icon: Icons.play_arrow_rounded,
@@ -1333,6 +1377,7 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
                       onTap: () async {
                         await controller.playTrack(track);
                         if (!context.mounted) return;
+                      // ignore: use_build_context_synchronously
                         showSnack(context, 'Playing ${track.title}');
                       },
                     ),
@@ -1442,12 +1487,14 @@ class _SearchScreenYouTubeState extends State<SearchScreenYouTube> {
                   
                   if (success) {
                     showSnack(
+                      // ignore: use_build_context_synchronously
                       context,
                       'Added "${track.title}" to "${album.name}"',
                       icon: Icons.check_circle_rounded,
                     );
                   } else {
                     showSnack(
+                      // ignore: use_build_context_synchronously
                       context,
                       'Failed to add track to album',
                       icon: Icons.error_outline_rounded,

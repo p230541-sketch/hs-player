@@ -316,6 +316,7 @@ class AppDrawerPanel extends StatelessWidget {
     );
   }
 
+  // ignore: unused_element
   void _playLikedSongs(BuildContext context) {
     final c = AppScope.of(context, listen: false);
     

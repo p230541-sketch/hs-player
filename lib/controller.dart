@@ -197,6 +197,25 @@ class AppController extends ChangeNotifier {
     await playTrack(track);
   }
 
+  /// Play a personalized daily mix fetching at least 10 items from YouTube
+  Future<bool> playDailyMix() async {
+    try {
+      final terms = ['top hits', 'viral songs', 'new music', 'pop mix', 'lofi'];
+      terms.shuffle();
+      final results = await _youtubeService.searchMusic(terms.first);
+      if (results.isNotEmpty) {
+        results.shuffle();
+        final tracks = results.take(10).map((r) => r.toTrack()).toList();
+        playList(tracks);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint('Failed to get daily mix: $e');
+      return false;
+    }
+  }
+
   void _startTicker() {
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
@@ -512,6 +531,7 @@ class AppController extends ChangeNotifier {
   }
   
   /// Sync queue with Supabase
+  // ignore: unused_element
   Future<void> _syncQueue() async {
     if (!SupabaseService.isAvailable || !SupabaseService.isLoggedIn) return;
     

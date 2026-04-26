@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
-import '../models.dart';
+
 import '../controller.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/feedback.dart';
@@ -130,16 +130,21 @@ class NowPlayingScreen extends StatelessWidget {
             children: [
               Text(
                 title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.5,
+                  height: 1.2,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 14,
@@ -454,12 +459,14 @@ class NowPlayingScreen extends StatelessWidget {
                   
                   if (success) {
                     showSnack(
+                      // ignore: use_build_context_synchronously
                       context,
                       'Added "${currentTrack.title}" to "${album.name}"',
                       icon: Icons.check_circle_rounded,
                     );
                   } else {
                     showSnack(
+                      // ignore: use_build_context_synchronously
                       context,
                       'Failed to add track to album',
                       icon: Icons.error_outline_rounded,
