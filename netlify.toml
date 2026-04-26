@@ -1,0 +1,16 @@
+# Netlify configuration for Flutter Web
+
+[build]
+  publish = "build/web"
+  command = "flutter/bin/flutter build web --release"
+
+[build.environment]
+  FLUTTER_VERSION = "3.24.0"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[context.production.environment]
+  FLUTTER_WEB_AUTO_DETECT = "true"
