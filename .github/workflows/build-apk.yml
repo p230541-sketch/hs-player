@@ -1,23 +1,23 @@
-name: Build APK
+name: Build APK - Debug
 
 on:
-  workflow_dispatch:  # Manual trigger only
+  workflow_dispatch:
   push:
-    branches: [ main ]  # Also build on push to main
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     
     steps:
-    - name: Checkout
+    - name: Checkout code
       uses: actions/checkout@v4
     
-    - name: Setup Java
+    - name: Setup Java 17
       uses: actions/setup-java@v4
       with:
-        distribution: 'zulu'
+        distribution: 'temurin'
         java-version: '17'
         cache: 'gradle'
     
@@ -25,57 +25,59 @@ jobs:
       uses: subosito/flutter-action@v2
       with:
         channel: 'stable'
-        flutter-version: '3.24.0'
+        flutter-version: '3.24.5'
         cache: true
     
-    - name: Flutter Doctor
-      run: flutter doctor -v
+    - name: Verify Flutter installation
+      run: |
+        flutter --version
+        flutter doctor -v
     
     - name: Create local.properties
       run: |
-        echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
-        echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
+        cat > android/local.properties << EOF
+        flutter.sdk=$FLUTTER_ROOT
+        sdk.dir=$ANDROID_HOME
+        EOF
         cat android/local.properties
     
-    - name: Clean
+    - name: Clean project
       run: flutter clean
     
-    - name: Get Dependencies
-      run: |
-        flutter pub get
-        flutter pub upgrade --major-versions || true
+    - name: Get dependencies
+      run: flutter pub get
     
-    - name: Check Gradle Wrapper
+    - name: Analyze dependencies
+      run: flutter pub deps
+    
+    - name: Make gradlew executable
+      run: chmod +x android/gradlew
+    
+    - name: Check Gradle version
       run: |
         cd android
-        chmod +x gradlew
         ./gradlew --version
     
-    - name: Pre-download Gradle Dependencies
-      run: |
-        cd android
-        ./gradlew dependencies || true
-    
-    - name: Build APK (All Architectures)
-      run: |
-        flutter build apk --release \
-          --verbose
+    - name: Build APK
+      run: flutter build apk --release --verbose --split-per-abi
       env:
-        GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
+        GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
     
-    - name: List Build Outputs
+    - name: List all build outputs
       if: always()
       run: |
-        echo "=== Build outputs ==="
-        ls -la build/app/outputs/flutter-apk/ || echo "No APK directory found"
+        echo "=== Checking build outputs ==="
+        find build/app/outputs -type f -name "*.apk" || echo "No APK files found"
+        ls -lah build/app/outputs/flutter-apk/ || echo "flutter-apk directory not found"
     
-    - name: Upload APK (Fat APK)
+    - name: Upload APK (Universal)
       if: success()
       uses: actions/upload-artifact@v4
       with:
-        name: vibestream-release
+        name: vibestream-universal
         path: build/app/outputs/flutter-apk/app-release.apk
         retention-days: 30
+        if-no-files-found: warn
     
     - name: Upload APK (ARM64)
       if: success()
@@ -86,11 +88,29 @@ jobs:
         retention-days: 30
         if-no-files-found: ignore
     
-    - name: Upload Build Logs
+    - name: Upload APK (ARMv7)
+      if: success()
+      uses: actions/upload-artifact@v4
+      with:
+        name: vibestream-armeabi-v7a
+        path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+        retention-days: 30
+        if-no-files-found: ignore
+    
+    - name: Upload APK (x86_64)
+      if: success()
+      uses: actions/upload-artifact@v4
+      with:
+        name: vibestream-x86_64
+        path: build/app/outputs/flutter-apk/app-x86_64-release.apk
+        retention-days: 30
+        if-no-files-found: ignore
+    
+    - name: Upload build logs on failure
       if: failure()
       uses: actions/upload-artifact@v4
       with:
-        name: build-logs
+        name: build-failure-logs
         path: |
           build/app/outputs/logs/
           android/app/build/outputs/logs/
