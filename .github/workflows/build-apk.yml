@@ -1,11 +1,9 @@
-name: Build Android APK
+name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-  workflow_dispatch:  # Allows manual trigger
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -18,7 +16,7 @@ jobs:
     - name: Setup Java
       uses: actions/setup-java@v4
       with:
-        distribution: 'temurin'
+        distribution: 'zulu'
         java-version: '17'
     
     - name: Setup Flutter
@@ -30,16 +28,21 @@ jobs:
     - name: Get dependencies
       run: flutter pub get
     
-    - name: Analyze code
-      run: flutter analyze --no-fatal-infos
-      continue-on-error: true
+    - name: Disable analytics
+      run: flutter config --no-analytics
     
-    - name: Build APK
-      run: flutter build apk --release --no-tree-shake-icons
+    - name: Build APK (with error handling)
+      run: |
+        flutter build apk --release --verbose || flutter build apk --release --no-tree-shake-icons --verbose
+      continue-on-error: false
+    
+    - name: List build outputs
+      run: ls -la build/app/outputs/flutter-apk/ || echo "Build directory not found"
     
     - name: Upload APK
       uses: actions/upload-artifact@v4
+      if: success()
       with:
-        name: vibestream-release
-        path: build/app/outputs/flutter-apk/app-release.apk
+        name: vibestream-apk
+        path: build/app/outputs/flutter-apk/*.apk
         retention-days: 30
