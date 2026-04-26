@@ -28,6 +28,11 @@ jobs:
     - name: Flutter Doctor
       run: flutter doctor -v
     
+    - name: Create local.properties
+      run: |
+        echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
+        echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
+    
     - name: Clean
       run: flutter clean
     
@@ -38,7 +43,8 @@ jobs:
       run: |
         flutter build apk --release \
           --target-platform android-arm64 \
-          --no-tree-shake-icons
+          --no-tree-shake-icons \
+          --verbose
       env:
         GRADLE_OPTS: "-Xmx2g -XX:MaxMetaspaceSize=512m"
     
