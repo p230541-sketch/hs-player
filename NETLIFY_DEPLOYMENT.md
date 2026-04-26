@@ -24,7 +24,7 @@ Deploy your Flutter app as a web application accessible from any browser!
 #### Step 3: Configure Build Settings
 **Build command:**
 ```bash
-chmod +x build.sh && ./build.sh
+flutter build web --release
 ```
 
 **Publish directory:**
@@ -33,7 +33,9 @@ build/web
 ```
 
 **Build environment variables:**
-- Add if needed (none required for basic deployment)
+- `FLUTTER_VERSION` = `stable` (or specific version like `3.24.0`)
+
+**Important:** Make sure to enable the **netlify-plugin-flutter** plugin (it will be auto-detected from `netlify.toml`)
 
 #### Step 4: Deploy
 1. Click **"Deploy site"**
@@ -72,19 +74,24 @@ Follow the prompts:
 
 ---
 
-## 🔧 Configuration Files Created
+## 🔧 Configuration Files
 
-I've created these files for you:
+### `netlify.toml` (Main Configuration)
+This file tells Netlify how to build your app:
+- **Build command**: `flutter build web --release`
+- **Publish directory**: `build/web`
+- **Flutter version**: `stable` (latest stable version)
+- **Plugin**: `netlify-plugin-flutter` (automatically installs Flutter SDK)
+- **Redirects**: All routes redirect to `index.html` for client-side routing
 
-### 1. `netlify.toml`
-- Netlify configuration
-- Build settings
-- Redirect rules
+The plugin handles:
+- ✅ Installing Flutter SDK
+- ✅ Setting up PATH
+- ✅ Caching Flutter dependencies
+- ✅ Optimizing build time
 
-### 2. `build.sh`
-- Automated build script
-- Installs Flutter
-- Builds web app
+### `build.sh` (Legacy - Not Used)
+This file is kept for reference but not used with the plugin approach.
 
 ---
 
@@ -92,13 +99,12 @@ I've created these files for you:
 
 ### Build Command
 ```bash
-chmod +x build.sh && ./build.sh
+flutter build web --release
 ```
-This runs the build script that:
-1. Installs Flutter
-2. Enables web support
-3. Gets dependencies
-4. Builds the web app
+This command:
+1. Uses Flutter SDK installed by the plugin
+2. Builds optimized production web app
+3. Outputs to `build/web` directory
 
 ### Publish Directory
 ```
@@ -106,11 +112,17 @@ build/web
 ```
 This is where Flutter outputs the web build.
 
-### Environment Variables (Optional)
-You can add these in Netlify dashboard if needed:
-- `FLUTTER_VERSION=3.24.0`
-- `SUPABASE_URL=your_url`
-- `SUPABASE_ANON_KEY=your_key`
+### Flutter Plugin
+The `netlify-plugin-flutter` automatically:
+- Downloads and installs Flutter SDK
+- Configures environment
+- Caches dependencies for faster builds
+- Handles all Flutter setup
+
+### Environment Variables
+Set in Netlify dashboard:
+- `FLUTTER_VERSION=stable` (or `3.24.0` for specific version)
+- Optional: `SUPABASE_URL`, `SUPABASE_ANON_KEY`
 
 ---
 
@@ -182,12 +194,16 @@ Once set up, Netlify will automatically:
 
 ## 🐛 Troubleshooting
 
-### Build Fails
-**Error:** "Flutter not found"
-**Solution:** Make sure `build.sh` has execute permissions
-```bash
-chmod +x build.sh
-```
+### Build Fails with "flutter: command not found"
+**Solution:** The plugin should auto-install Flutter. If it fails:
+1. Check that `netlify.toml` includes the plugin section
+2. Verify `FLUTTER_VERSION` environment variable is set
+3. Try setting `FLUTTER_VERSION=stable` in Netlify dashboard
+
+### Build Fails with "exit code 127"
+**Solution:** This means Flutter binary not found. Fixed by using the plugin!
+- Make sure `netlify.toml` has `[[plugins]]` section
+- Plugin will be auto-detected and installed
 
 **Error:** "Build timeout"
 **Solution:** Increase build timeout in Netlify settings (up to 15 minutes on free tier)
@@ -377,11 +393,17 @@ After deployment:
 
 1. Go to: https://app.netlify.com/signup
 2. Sign in with GitHub
-3. Import your repository
-4. Set build command: `chmod +x build.sh && ./build.sh`
-5. Set publish directory: `build/web`
+3. Import your repository: **p230541-sketch/vibestream**
+4. Netlify will auto-detect settings from `netlify.toml`
+5. Set environment variable: `FLUTTER_VERSION=stable`
 6. Deploy!
 7. Your app is live! 🎉
+
+**The plugin handles everything:**
+- ✅ Installs Flutter SDK automatically
+- ✅ Configures build environment
+- ✅ Caches dependencies
+- ✅ Optimizes build time
 
 **Deployment time:** 5-10 minutes  
 **Cost:** FREE  
