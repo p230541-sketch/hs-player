@@ -4,6 +4,7 @@ import '../theme.dart';
 import '../controller.dart';
 import '../widgets/cover_art.dart';
 import '../widgets/feedback.dart';
+import 'queue_screen.dart';
 
 class NowPlayingScreen extends StatelessWidget {
   final VoidCallback onClose;
@@ -66,11 +67,11 @@ class NowPlayingScreen extends StatelessWidget {
   Widget _topBar(BuildContext context) {
     return Row(
       children: [
-        _iconChip(Icons.keyboard_arrow_down_rounded, onTap: onClose),
+        _iconChip(context, Icons.keyboard_arrow_down_rounded, onTap: onClose),
         const Spacer(),
-        Column(
+        const Column(
           children: [
-            const Text(
+            Text(
               'PLAYING FROM PLAYLIST',
               style: TextStyle(
                 color: AppColors.textMuted,
@@ -79,8 +80,8 @@ class NowPlayingScreen extends StatelessWidget {
                 letterSpacing: 1.4,
               ),
             ),
-            const SizedBox(height: 2),
-            const Text(
+            SizedBox(height: 2),
+            Text(
               'Daily Mix 1',
               style: TextStyle(
                 color: AppColors.textPrimary,
@@ -92,6 +93,7 @@ class NowPlayingScreen extends StatelessWidget {
         ),
         const Spacer(),
         _iconChip(
+          context,
           Icons.more_horiz_rounded,
           onTap: () => _showSheet(context),
         ),
@@ -99,18 +101,18 @@ class NowPlayingScreen extends StatelessWidget {
     );
   }
 
-  Widget _iconChip(IconData icon, {required VoidCallback onTap}) {
+  Widget _iconChip(BuildContext context, IconData icon, {required VoidCallback onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: AppColors.surfaceAlt.withValues(alpha: 0.6),
+          color: AppColors.getSurfaceAlt(context).withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.divider.withValues(alpha: 0.5)),
+          border: Border.all(color: AppColors.getDivider(context).withValues(alpha: 0.5)),
         ),
-        child: Icon(icon, color: AppColors.textPrimary, size: 20),
+        child: Icon(icon, color: AppColors.getTextPrimary(context), size: 20),
       ),
     );
   }
@@ -132,8 +134,8 @@ class NowPlayingScreen extends StatelessWidget {
                 title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: AppColors.getTextPrimary(context),
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.5,
@@ -145,8 +147,8 @@ class NowPlayingScreen extends StatelessWidget {
                 artist,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textMuted,
+                style: TextStyle(
+                  color: AppColors.getTextMuted(context),
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
@@ -187,7 +189,7 @@ class NowPlayingScreen extends StatelessWidget {
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
             overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             activeTrackColor: AppColors.primary,
-            inactiveTrackColor: AppColors.divider,
+            inactiveTrackColor: AppColors.getDivider(context),
             thumbColor: AppColors.primarySoft,
             overlayColor: AppColors.primary.withValues(alpha: 0.2),
           ),
@@ -269,10 +271,10 @@ class NowPlayingScreen extends StatelessWidget {
         ),
         IconButton(
           onPressed: c.next,
-          icon: const Icon(
+          icon: Icon(
             Icons.skip_next_rounded,
             size: 36,
-            color: AppColors.textPrimary,
+            color: AppColors.getTextPrimary(context),
           ),
         ),
         IconButton(
@@ -335,11 +337,19 @@ class NowPlayingScreen extends StatelessWidget {
           ),
         ),
         IconButton(
-          onPressed: () => showSnack(
-            context,
-            'Queue is empty',
-            icon: Icons.queue_music_rounded,
-          ),
+          onPressed: () {
+            // Get controller before navigation
+            final controller = AppScope.of(context, listen: false);
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (newContext) => AppScope(
+                  controller: controller,
+                  child: const QueueScreen(),
+                ),
+              ),
+            );
+          },
           icon: const Icon(
             Icons.queue_music_rounded,
             color: AppColors.textMuted,
@@ -368,7 +378,11 @@ class NowPlayingScreen extends StatelessWidget {
         SheetAction(
           icon: Icons.add_rounded,
           label: 'Add to queue',
-          onTap: () => showSnack(context, 'Added to queue'),
+          onTap: () async {
+            await c.addTrackToQueue(c.currentTrack);
+            if (!context.mounted) return;
+            showSnack(context, 'Added to queue');
+          },
         ),
         SheetAction(
           icon: Icons.library_add_rounded,

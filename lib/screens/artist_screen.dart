@@ -26,25 +26,25 @@ class ArtistScreen extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
+                color: AppColors.getSurfaceAlt(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
+                border: Border.all(color: AppColors.getDivider(context).withValues(alpha: 0.6)),
               ),
-              child: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary, size: 18),
+              child: Icon(Icons.arrow_back_rounded, color: AppColors.getTextPrimary(context), size: 18),
             ),
             onPressed: onBack,
           ),
-          title: const Text(
+          title: Text(
             'Artist',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: AppColors.getTextPrimary(context),
               fontWeight: FontWeight.w800,
               fontSize: 17,
             ),
           ),
         ),
         body: Container(
-          decoration: const BoxDecoration(gradient: AppColors.bgGradient),
+          decoration: BoxDecoration(gradient: AppColors.getBgGradient(context)),
           child: _noArtistsView(context),
         ),
       );

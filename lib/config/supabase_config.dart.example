@@ -1,0 +1,44 @@
+/// HS Player — Supabase Configuration
+///
+/// Contains the project URL and anon key for the Supabase backend.
+///
+/// SETUP INSTRUCTIONS:
+/// 1. Copy this file to 'supabase_config.dart' (remove .example)
+/// 2. Create a Supabase project at https://supabase.com
+/// 3. Get your credentials from Dashboard → Settings → API
+/// 4. Replace the placeholder values below
+///
+/// Project dashboard: https://supabase.com/dashboard/project/YOUR_PROJECT_ID
+///
+/// DEEP LINK SETUP (required for email verification on Android):
+///   Supabase Dashboard → Authentication → URL Configuration
+///   Add to Redirect URLs: io.supabase.hsplayer://login-callback
+///
+class SupabaseConfig {
+  // Supabase project URL — found in Dashboard → Settings → API
+  static const String supabaseUrl = 'https://YOUR_PROJECT_ID.supabase.co';
+
+  // Anon (public) key — safe to include in client apps.
+  // This key only allows operations permitted by Row Level Security policies.
+  static const String supabaseAnonKey = 'PASTE_YOUR_ANON_KEY_HERE';
+
+  // Deep link scheme used for email verification redirects on mobile
+  static const String deepLinkScheme = 'io.supabase.hsplayer';
+  static const String redirectUrl    = '$deepLinkScheme://login-callback';
+
+  /// Returns true when the credentials look valid (non-empty, correct format).
+  static bool get isConfigured {
+    return supabaseUrl.isNotEmpty &&
+           supabaseAnonKey.isNotEmpty &&
+           supabaseAnonKey != 'PASTE_YOUR_ANON_KEY_HERE' &&
+           supabaseAnonKey.startsWith('eyJ'); // All Supabase JWTs start with 'eyJ'
+  }
+
+  /// Human-readable status string for debugging.
+  static String get configStatus {
+    if (!isConfigured) {
+      return '❌ Supabase not configured. Get your anon key from the dashboard.';
+    }
+    return '✅ Supabase configured and ready';
+  }
+}

@@ -24,7 +24,7 @@ class MiniPlayer extends StatelessWidget {
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
             colors: [
-              AppColors.surfaceAlt.withValues(alpha: 0.5),
+              AppColors.getSurfaceAlt(context).withValues(alpha: 0.5),
               AppColors.primary.withValues(alpha: 0.15),
             ],
           ),
@@ -59,8 +59,8 @@ class MiniPlayer extends StatelessWidget {
                           track.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: AppColors.getTextPrimary(context),
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
                           ),
@@ -70,8 +70,8 @@ class MiniPlayer extends StatelessWidget {
                           track.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
+                          style: TextStyle(
+                            color: AppColors.getTextMuted(context),
                             fontSize: 11,
                           ),
                         ),
@@ -83,7 +83,7 @@ class MiniPlayer extends StatelessWidget {
                     icon: Icon(
                       liked ? Icons.favorite_rounded : Icons.favorite_outline,
                       size: 20,
-                      color: liked ? AppColors.primary : AppColors.textMuted,
+                      color: liked ? AppColors.primary : AppColors.getTextMuted(context),
                     ),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
@@ -93,7 +93,7 @@ class MiniPlayer extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   GestureDetector(
-                    onTap: c.togglePlay,
+                    onTap: c.isLoadingTrack ? null : c.togglePlay,
                     child: Container(
                       width: 38,
                       height: 38,
@@ -110,13 +110,21 @@ class MiniPlayer extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Icon(
-                        c.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
+                      child: c.isLoadingTrack
+                          ? const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              c.isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
                     ),
                   ),
                 ],
@@ -146,7 +154,7 @@ class _ProgressLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 2,
-      color: AppColors.divider.withValues(alpha: 0.6),
+      color: AppColors.getDivider(context).withValues(alpha: 0.6),
       child: FractionallySizedBox(
         alignment: Alignment.centerLeft,
         widthFactor: progress.clamp(0.0, 1.0),

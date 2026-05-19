@@ -1,4 +1,4 @@
-name: vibestream
+name: hs_player
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -36,13 +36,12 @@ dependencies:
   cupertino_icons: ^1.0.8
   
   # Audio playback
-  audioplayers: ^6.1.0
+  just_audio: ^0.9.36
+  just_audio_windows: ^0.2.0
+  audio_session: ^0.1.18
   
   # HTTP requests for API calls
-  http: ^1.2.2
-  
-  # YouTube audio extraction
-  youtube_explode_dart: ^2.5.3
+  http: ^1.2.0
   
   # Typography
   google_fonts: ^6.3.3
@@ -50,8 +49,8 @@ dependencies:
   # Supabase for backend
   supabase_flutter: ^2.8.3
   
-  # Supabase Auth UI - pre-built authentication screens
-  supabase_auth_ui: ^0.4.4
+  # Deep link handling for password reset
+  app_links: ^7.0.0
   
   # Shared preferences for local storage
   shared_preferences: ^2.3.3

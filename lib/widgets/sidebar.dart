@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
-import '../data.dart';
 import '../controller.dart';
 import '../screens/liked_songs_screen.dart';
+import '../services/supabase_service.dart';
 import 'feedback.dart';
 
 class AppDrawerPanel extends StatelessWidget {
@@ -17,7 +17,7 @@ class AppDrawerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Drawer(
-      backgroundColor: AppColors.sidebar,
+      backgroundColor: AppColors.getSidebar(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.only(
           topRight: Radius.circular(24),
@@ -29,29 +29,18 @@ class AppDrawerPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 16),
-            _brand(),
+            _brand(context),
             const SizedBox(height: 24),
             _profile(context),
             const SizedBox(height: 24),
             const _SectionTitle('ACCOUNT'),
             _DrawerItem(
-              icon: Icons.person_rounded,
-              label: 'Artist Profile',
-              onTap: () {
-                Navigator.of(context).pop();
-                _showArtistsList(context);
-              },
-            ),
-            _DrawerItem(
               icon: Icons.workspace_premium_rounded,
               label: 'Upgrade to Premium',
               onTap: () {
                 Navigator.of(context).pop();
-                showSnack(
-                  context,
-                  'Premium upgrade coming soon',
-                  icon: Icons.workspace_premium_rounded,
-                );
+                showSnack(context, 'Premium upgrade coming soon',
+                    icon: Icons.workspace_premium_rounded);
               },
             ),
             _DrawerItem(
@@ -73,39 +62,17 @@ class AppDrawerPanel extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => AppScope(
+                    builder: (ctx) => AppScope(
                       controller: controller,
-                      child: LikedSongsScreen(),
+                      child: const LikedSongsScreen(),
                     ),
                   ),
                 );
               },
             ),
-            const SizedBox(height: 16),
-            const _SectionTitle('PLAYLISTS'),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: sidebarPlaylists
-                    .map(
-                      (p) => _DrawerItem(
-                        icon: Icons.queue_music_rounded,
-                        label: p,
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          AppScope.of(context).playList(playlistTracks);
-                          showSnack(
-                            context,
-                            'Playing $p',
-                            icon: Icons.play_arrow_rounded,
-                          );
-                        },
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-            const Divider(color: AppColors.divider, height: 1),
+            // Spacer pushes logout to the bottom
+            const Spacer(),
+            Divider(color: AppColors.getDivider(context), height: 1),
             _DrawerItem(
               icon: Icons.logout_rounded,
               label: 'Log out',
@@ -130,7 +97,9 @@ class AppDrawerPanel extends StatelessWidget {
     );
   }
 
-  Widget _brand() {
+  // ── Brand logo ──────────────────────────────────────────────────────────────
+
+  Widget _brand(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 22),
       child: Row(
@@ -151,17 +120,14 @@ class AppDrawerPanel extends StatelessWidget {
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.music_note_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
+            child: const Icon(Icons.music_note_rounded,
+                color: Colors.white, size: 20),
           ),
           const SizedBox(width: 12),
-          const Text(
-            'VibeStream',
+          Text(
+            'HS Player',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: AppColors.getTextPrimary(context),
               fontWeight: FontWeight.w800,
               fontSize: 18,
               letterSpacing: -0.3,
@@ -172,180 +138,90 @@ class AppDrawerPanel extends StatelessWidget {
     );
   }
 
+  // ── Profile card — reads from Supabase session ──────────────────────────────
+
   Widget _profile(BuildContext context) {
+    // Pull real user data from Supabase session
+    final user = SupabaseService.currentUser;
+    final email = user?.email ?? 'Offline mode';
+    final username = user?.userMetadata?['username'] as String? ??
+        user?.userMetadata?['full_name'] as String? ??
+        (email.contains('@') ? email.split('@')[0] : 'User');
+    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          Navigator.of(context).pop();
-          showActionSheet(
-            context,
-            title: 'User Profile',
-            actions: [
-              SheetAction(
-                icon: Icons.person_rounded,
-                label: 'Edit Profile',
-                onTap: () => showSnack(context, 'Edit profile coming soon'),
-              ),
-              SheetAction(
-                icon: Icons.email_rounded,
-                label: 'Email: haseeb@vibestream.com',
-                onTap: () => showSnack(context, 'Email verified'),
-              ),
-              SheetAction(
-                icon: Icons.workspace_premium_rounded,
-                label: 'Premium Status: Free',
-                onTap: () => showSnack(context, 'Upgrade to Premium for more features'),
-              ),
-              SheetAction(
-                icon: Icons.settings_rounded,
-                label: 'Account Settings',
-                onTap: () => _openSettings(context),
-              ),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppColors.primary.withValues(alpha: 0.15),
+              AppColors.primaryDeep.withValues(alpha: 0.05),
             ],
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                AppColors.primary.withValues(alpha: 0.15),
-                AppColors.primaryDeep.withValues(alpha: 0.05),
-              ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border:
+              Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          children: [
+            // Avatar circle with user initial
+            Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [AppColors.primary, AppColors.primaryDeep],
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  initial,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [Color(0xFFE8C9A8), Color(0xFFB8895C)],
-                  ),
-                ),
-                child: const Center(
-                  child: Text(
-                    'H',
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    username,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
+                      color: AppColors.getTextPrimary(context),
                       fontWeight: FontWeight.w700,
+                      fontSize: 15,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Haseeb',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
+                  const SizedBox(height: 2),
+                  Text(
+                    email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.getTextMuted(context),
+                      fontSize: 11,
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.workspace_premium_rounded,
-                          size: 12,
-                          color: AppColors.primarySoft,
-                        ),
-                        const SizedBox(width: 4),
-                        const Text(
-                          'Premium Free',
-                          style: TextStyle(
-                            color: AppColors.primarySoft,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.textMuted,
-                size: 20,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  void _showArtistsList(BuildContext context) {
-    final c = AppScope.of(context, listen: false);
-    final followedArtists = c.followedArtists;
-    
-    if (followedArtists.isEmpty) {
-      showSnack(
-        context,
-        'Follow artists to see them here',
-        icon: Icons.person_add_rounded,
-      );
-      return;
-    }
-    
-    showActionSheet(
-      context,
-      title: 'Your Artists',
-      actions: followedArtists.map((artist) {
-        return SheetAction(
-          icon: Icons.person_rounded,
-          label: artist.name,
-          onTap: () {
-            c.selectArtist(artist.name);
-            onOpenArtist();
-          },
-        );
-      }).toList(),
-    );
-  }
-
-  // ignore: unused_element
-  void _playLikedSongs(BuildContext context) {
-    final c = AppScope.of(context, listen: false);
-    
-    // Get all tracks that are liked
-    final allTracks = [
-      ...popularTracks,
-      ...playlistTracks,
-      ...c.searchResults.map((r) => r.toTrack()),
-    ];
-    
-    final likedTracks = allTracks.where((track) => c.isLiked(track.title)).toList();
-    
-    if (likedTracks.isEmpty) {
-      showSnack(
-        context,
-        'No liked songs yet. Like some songs to see them here!',
-        icon: Icons.favorite_border_rounded,
-      );
-      return;
-    }
-    
-    // Play the liked songs
-    c.playList(likedTracks);
-    showSnack(
-      context,
-      'Playing ${likedTracks.length} liked songs',
-      icon: Icons.favorite_rounded,
-    );
-  }
+  // ── Settings sheet ──────────────────────────────────────────────────────────
 
   void _openSettings(BuildContext context) {
     showActionSheet(
@@ -355,32 +231,316 @@ class AppDrawerPanel extends StatelessWidget {
         SheetAction(
           icon: Icons.dark_mode_rounded,
           label: 'Theme: Dark',
-          onTap: () => showSnack(context, 'Dark mode is the only mode'),
+          onTap: () => _showThemeDialog(context),
         ),
         SheetAction(
           icon: Icons.high_quality_rounded,
           label: 'Audio quality: High',
-          onTap: () => showSnack(context, 'Streaming at High quality'),
-        ),
-        SheetAction(
-          icon: Icons.download_rounded,
-          label: 'Storage & downloads',
-          onTap: () => showSnack(context, '0 MB used for downloads'),
-        ),
-        SheetAction(
-          icon: Icons.privacy_tip_rounded,
-          label: 'Privacy',
-          onTap: () => showSnack(context, 'Privacy controls coming soon'),
+          onTap: () => _showAudioQualityDialog(context),
         ),
         SheetAction(
           icon: Icons.info_rounded,
-          label: 'About',
-          onTap: () => showSnack(context, 'VibeStream demo v1.0.0'),
+          label: 'About HS Player',
+          onTap: () => _showAboutDialog(context),
+        ),
+      ],
+    );
+  }
+
+  void _showThemeDialog(BuildContext context) {
+    final controller = AppScope.of(context, listen: false);
+    final currentMode = controller.themeMode;
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.getSurface(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Theme',
+          style: TextStyle(
+            color: AppColors.getTextPrimary(context),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _themeOption(context, 'Dark', Icons.dark_mode_rounded, ThemeMode.dark, currentMode),
+            const SizedBox(height: 8),
+            _themeOption(context, 'Light', Icons.light_mode_rounded, ThemeMode.light, currentMode),
+            const SizedBox(height: 8),
+            _themeOption(context, 'System', Icons.brightness_auto_rounded, ThemeMode.system, currentMode),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: AppColors.primary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _themeOption(BuildContext context, String label, IconData icon, ThemeMode mode, ThemeMode currentMode) {
+    final isSelected = mode == currentMode;
+    return InkWell(
+      onTap: () {
+        final controller = AppScope.of(context, listen: false);
+        controller.setThemeMode(mode);
+        Navigator.pop(context);
+        showSnack(
+          context,
+          'Theme changed to $label',
+          icon: icon,
+        );
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : AppColors.divider.withValues(alpha: 0.3),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? AppColors.primary : AppColors.getTextSecondary(context),
+              size: 22,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? AppColors.primary : AppColors.getTextPrimary(context),
+                  fontSize: 15,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+            if (isSelected)
+              const Icon(
+                Icons.check_circle_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAudioQualityDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.getSurface(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Audio Quality',
+          style: TextStyle(
+            color: AppColors.getTextPrimary(context),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _qualityOption(context, 'High', '320 kbps', true),
+            const SizedBox(height: 8),
+            _qualityOption(context, 'Normal', '160 kbps', false),
+            const SizedBox(height: 8),
+            _qualityOption(context, 'Low', '96 kbps', false),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: AppColors.primary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _qualityOption(BuildContext context, String label, String bitrate, bool isSelected) {
+    return InkWell(
+      onTap: () {
+        Navigator.pop(context);
+        showSnack(
+          context,
+          isSelected ? 'Already streaming at $label quality' : '$label quality coming soon!',
+          icon: Icons.high_quality_rounded,
+        );
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : AppColors.getSurfaceAlt(context),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : AppColors.getDivider(context).withValues(alpha: 0.3),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: isSelected ? AppColors.primary : AppColors.getTextPrimary(context),
+                      fontSize: 15,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    bitrate,
+                    style: TextStyle(
+                      color: isSelected ? AppColors.primary.withValues(alpha: 0.7) : AppColors.getTextMuted(context),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isSelected)
+              const Icon(
+                Icons.check_circle_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAboutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.getSurface(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.primary, AppColors.primaryDeep],
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.music_note_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              'HS Player',
+              style: TextStyle(
+                color: AppColors.getTextPrimary(context),
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Version 1.0.0',
+              style: TextStyle(
+                color: AppColors.getTextSecondary(context),
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'A modern music streaming app built with Flutter.',
+              style: TextStyle(
+                color: AppColors.getTextPrimary(context),
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Divider(color: AppColors.getDivider(context)),
+            const SizedBox(height: 16),
+            _aboutRow(Icons.music_note_rounded, 'Music powered by Jamendo', context),
+            const SizedBox(height: 12),
+            _aboutRow(Icons.cloud_rounded, 'Cloud sync with Supabase', context),
+            const SizedBox(height: 12),
+            _aboutRow(Icons.code_rounded, 'Built with Flutter', context),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: AppColors.primary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _aboutRow(IconData icon, String text, BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          color: AppColors.primary,
+          size: 18,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: AppColors.getTextSecondary(context),
+              fontSize: 13,
+            ),
+          ),
         ),
       ],
     );
   }
 }
+
+// ── Reusable widgets ──────────────────────────────────────────────────────────
 
 class _SectionTitle extends StatelessWidget {
   final String text;
@@ -392,8 +552,8 @@ class _SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 6, 22, 8),
       child: Text(
         text,
-        style: const TextStyle(
-          color: AppColors.textMuted,
+        style: TextStyle(
+          color: AppColors.getTextMuted(context),
           fontSize: 10,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.4,
@@ -417,12 +577,12 @@ class _DrawerItem extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.textSecondary, size: 19),
+            Icon(icon, color: AppColors.getTextSecondary(context), size: 19),
             const SizedBox(width: 16),
             Text(
               label,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: AppColors.getTextSecondary(context),
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),

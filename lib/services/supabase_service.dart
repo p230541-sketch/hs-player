@@ -3,247 +3,315 @@ import '../config/supabase_config.dart';
 import '../models.dart';
 import 'package:flutter/material.dart';
 
+/// HS Player — Supabase Service
+///
+/// Single static class that wraps every Supabase operation:
+///   - Authentication  (signUp, signIn, signOut, resetPassword)
+///   - Liked songs     (getLikedSongs, likeSong, unlikeSong)
+///   - Queue           (getQueue, addToQueue, clearQueue)
+///   - Albums          (getUserAlbums, createAlbum, addTrackToAlbum)
+///   - Followed artists(getFollowedArtists, followArtist, unfollowArtist)
+///
+/// All methods are safe to call even when offline — they return empty
+/// results or false instead of throwing.
+///
+/// IMPORTANT: Run supabase/migrations/001_initial_schema.sql in the
+/// Supabase SQL Editor before first use to create all required tables.
 class SupabaseService {
   static SupabaseClient? _client;
-  
-  /// Initialize Supabase
+
+  // ── Initialisation ──────────────────────────────────────────────────────────
+
   static Future<void> initialize() async {
     if (!SupabaseConfig.isConfigured) {
-      debugPrint('⚠️ ${SupabaseConfig.configStatus}');
-      debugPrint('📱 App running in offline mode - all features work locally!');
+      debugPrint('⚠️ Supabase not configured — running in offline mode');
       return;
     }
-    
+
     try {
       await Supabase.initialize(
         url: SupabaseConfig.supabaseUrl,
         anonKey: SupabaseConfig.supabaseAnonKey,
-        authOptions: FlutterAuthClientOptions(
+        authOptions: const FlutterAuthClientOptions(
           authFlowType: AuthFlowType.pkce,
         ),
       );
       _client = Supabase.instance.client;
-      debugPrint('✅ Supabase initialized successfully');
-      debugPrint('🌐 App now running in online mode with cloud sync!');
-      
-      // Listen for auth state changes (handles deep link verification)
+      debugPrint('✅ Supabase initialised');
+
+      // Restore existing session (keeps user logged in across restarts)
+      final session = _client!.auth.currentSession;
+      if (session != null) {
+        debugPrint('✅ Session restored for ${session.user.email}');
+      }
+
+      // Listen for auth events
       _client!.auth.onAuthStateChange.listen((data) {
-        final event = data.event;
-        if (event == AuthChangeEvent.signedIn) {
-          debugPrint('✅ User signed in: ${data.session?.user.email}');
-        } else if (event == AuthChangeEvent.signedOut) {
-          debugPrint('👋 User signed out');
-        } else if (event == AuthChangeEvent.tokenRefreshed) {
-          debugPrint('🔄 Token refreshed');
+        final e = data.event;
+        debugPrint('🔐 Auth event: $e');
+        if (e == AuthChangeEvent.signedIn) {
+          debugPrint('✅ Signed in: ${data.session?.user.email}');
+          // Create tables and profile lazily after sign-in
+          _ensureTablesExist();
+        } else if (e == AuthChangeEvent.tokenRefreshed) {
+          debugPrint('🔄 Token refreshed successfully');
         }
       });
+
+      // If already logged in, ensure tables exist now
+      if (isLoggedIn) {
+        await _ensureTablesExist();
+      }
     } catch (e) {
-      debugPrint('❌ Supabase initialization failed: $e');
-      debugPrint('📱 Falling back to offline mode');
+      debugPrint('❌ Supabase init failed: $e');
     }
   }
-  
-  /// Get Supabase client
+
+  // ── Accessors ───────────────────────────────────────────────────────────────
+
   static SupabaseClient? get client => _client;
-  
-  /// Check if Supabase is available
   static bool get isAvailable => _client != null && SupabaseConfig.isConfigured;
-  
-  /// Get current user
   static User? get currentUser => _client?.auth.currentUser;
-  
-  /// Check if user is logged in
   static bool get isLoggedIn => currentUser != null;
-  
-  // ==================== AUTHENTICATION ====================
-  
-  /// Sign up with email and password
+
+  // ── Table bootstrap ─────────────────────────────────────────────────────────
+  // Verifies the profiles table exists by doing a lightweight select.
+  // If it fails (table missing), logs a clear message telling the developer
+  // to run the SQL migration in the Supabase dashboard.
+  // The app continues to work — auth still functions, data ops just fail
+  // gracefully until the tables are created.
+
+  static Future<void> _ensureTablesExist() async {
+    if (!isAvailable || !isLoggedIn) return;
+    try {
+      // Lightweight check — just verify the profiles table is reachable.
+      await _client!
+          .from('profiles')
+          .select('id')
+          .eq('id', currentUser!.id)
+          .maybeSingle();
+      debugPrint('✅ DB tables verified');
+
+      // Upsert the profile row in case the trigger missed it
+      // (e.g. email-confirmed users whose trigger ran before tables existed).
+      await _upsertProfile();
+    } catch (e) {
+      debugPrint('❌ DB table check failed: $e');
+      debugPrint('');
+      debugPrint('══════════════════════════════════════════════════════');
+      debugPrint('  ACTION REQUIRED: Run the SQL migration in Supabase!');
+      debugPrint('  File: supabase/migrations/001_initial_schema.sql');
+      debugPrint('  Go to: Supabase Dashboard → SQL Editor → paste → Run');
+      debugPrint('══════════════════════════════════════════════════════');
+      debugPrint('');
+    }
+  }
+
+  /// Upsert the current user's profile row.
+  /// Safe to call multiple times — uses ON CONFLICT DO NOTHING equivalent.
+  static Future<void> _upsertProfile() async {
+    if (!isAvailable || !isLoggedIn) return;
+    try {
+      final user = currentUser!;
+      final username = user.userMetadata?['username'] as String? ??
+          user.email?.split('@')[0] ??
+          'user';
+
+      await _client!.from('profiles').upsert(
+        {
+          'id': user.id,
+          'username': username,
+        },
+        onConflict: 'id',
+        ignoreDuplicates: true,
+      );
+      debugPrint('✅ Profile upserted for ${user.email}');
+    } catch (e) {
+      debugPrint('⚠️ Profile upsert failed (table may not exist yet): $e');
+    }
+  }
+
+  // ── Authentication ──────────────────────────────────────────────────────────
+
+  /// Sign up — creates account + profile row manually (bypasses trigger).
   static Future<AuthResponse?> signUp({
     required String email,
     required String password,
     String? username,
   }) async {
     if (!isAvailable) return null;
-    
     try {
-      // Create user account with deep link redirect for mobile verification
       final response = await _client!.auth.signUp(
         email: email,
         password: password,
-        data: {'username': username},
+        data: {'username': username ?? email.split('@')[0]},
         emailRedirectTo: SupabaseConfig.redirectUrl,
       );
+      debugPrint('✅ Sign-up response: user=${response.user?.id}');
       
-      // If user creation succeeded, create profile manually
+      // Manually create profile row (bypasses broken trigger)
       if (response.user != null) {
         try {
-          // Wait a moment for the user to be fully created
-          await Future.delayed(const Duration(milliseconds: 500));
-          
           await _client!.from('profiles').insert({
             'id': response.user!.id,
-            'email': email,
             'username': username ?? email.split('@')[0],
-            'premium_status': 'free',
+            'created_at': DateTime.now().toIso8601String(),
           });
-          debugPrint('✅ Profile created successfully');
+          debugPrint('✅ Profile created manually for ${response.user!.id}');
         } catch (profileError) {
-          debugPrint('⚠️ Profile creation failed: $profileError');
-          // Don't fail the signup if profile creation fails
-          // The user account is still created successfully
+          // Profile creation failed, but signup succeeded
+          // This is OK - profile will be created on first login via _upsertProfile
+          debugPrint('⚠️ Profile creation failed (will retry on login): $profileError');
         }
       }
       
       return response;
     } catch (e) {
-      debugPrint('Sign up error: $e');
+      debugPrint('❌ signUp error: $e');
       rethrow;
     }
   }
-  
-  /// Sign in with email and password
+
+  /// Sign in with email + password.
   static Future<AuthResponse?> signIn({
     required String email,
     required String password,
   }) async {
     if (!isAvailable) return null;
-    
     try {
-      return await _client!.auth.signInWithPassword(
+      final response = await _client!.auth.signInWithPassword(
         email: email,
         password: password,
       );
+      debugPrint('✅ Signed in: ${response.user?.email}');
+      return response;
     } catch (e) {
-      debugPrint('Sign in error: $e');
+      debugPrint('❌ signIn error: $e');
       rethrow;
     }
   }
 
-  /// Sign in with Google OAuth
-  static Future<bool> signInWithGoogle() async {
-    if (!isAvailable) return false;
-    
-    try {
-      final success = await _client!.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: 'https://ansbcalsmlbfaxmucvqc.supabase.co/auth/v1/callback',
-      );
-      
-      // If successful, ensure profile exists
-      if (success && isLoggedIn) {
-        await _ensureProfileExists();
-      }
-      
-      return success;
-    } catch (e) {
-      debugPrint('Google sign in error: $e');
-      return false;
-    }
-  }
-  
-  /// Ensure user profile exists (for OAuth users)
-  static Future<void> _ensureProfileExists() async {
-    if (!isAvailable || !isLoggedIn) return;
-    
-    try {
-      final user = currentUser!;
-      
-      // Check if profile exists
-      final existingProfile = await _client!
-          .from('profiles')
-          .select('id')
-          .eq('id', user.id)
-          .maybeSingle();
-      
-      // Create profile if it doesn't exist
-      if (existingProfile == null) {
-        await _client!.from('profiles').insert({
-          'id': user.id,
-          'email': user.email ?? '',
-          'username': user.userMetadata?['full_name'] ?? 
-                     user.userMetadata?['name'] ?? 
-                     user.email?.split('@')[0] ?? 
-                     'User',
-          'avatar_url': user.userMetadata?['avatar_url'],
-          'premium_status': 'free',
-        });
-        debugPrint('✅ Profile created for OAuth user');
-      }
-    } catch (e) {
-      debugPrint('Error ensuring profile exists: $e');
-    }
-  }
-  
-  /// Sign out
+  /// Sign out and clear local session.
   static Future<void> signOut() async {
     if (!isAvailable) return;
-    
     try {
       await _client!.auth.signOut();
+      debugPrint('👋 Signed out');
     } catch (e) {
-      debugPrint('Sign out error: $e');
-      rethrow;
-    }
-  }
-  
-  /// Reset password
-  static Future<void> resetPassword(String email) async {
-    if (!isAvailable) return;
-    
-    try {
-      await _client!.auth.resetPasswordForEmail(email);
-    } catch (e) {
-      debugPrint('Reset password error: $e');
+      debugPrint('❌ signOut error: $e');
       rethrow;
     }
   }
 
-  /// Resend verification email
-  static Future<void> resendVerificationEmail(String email) async {
+  /// Send password reset email.
+  static Future<void> resetPassword(String email) async {
     if (!isAvailable) return;
-    
     try {
-      await _client!.auth.resend(
-        type: OtpType.signup,
-        email: email,
+      await _client!.auth.resetPasswordForEmail(
+        email,
+        redirectTo: SupabaseConfig.redirectUrl,
       );
     } catch (e) {
-      debugPrint('Resend verification error: $e');
+      debugPrint('❌ resetPassword error: $e');
       rethrow;
     }
   }
-  
-  // ==================== LIKED SONGS ====================
-  
-  /// Get liked songs
+
+  /// Send OTP code to email for password reset
+  /// Uses signInWithOtp (passwordless login) as a workaround for password reset
+  /// After OTP verification, user will be signed in and can update their password
+  static Future<void> sendPasswordResetOTP(String email) async {
+    if (!isAvailable) return;
+    try {
+      // Try to use signInWithOtp to send a 6-digit OTP code
+      // This is a workaround since Supabase doesn't have native OTP for password reset
+      // The user will be signed in after verification, then can update password
+      await _client!.auth.signInWithOtp(
+        email: email,
+        shouldCreateUser: false, // Only allow existing users
+      );
+      debugPrint('✅ OTP code sent to $email for password reset');
+    } on AuthApiException catch (e) {
+      // If OTP is disabled (code: otp_disabled), fall back to magic link
+      if (e.code == 'otp_disabled') {
+        debugPrint('⚠️ Email OTP is disabled, using magic link instead');
+        await _client!.auth.resetPasswordForEmail(
+          email,
+          redirectTo: SupabaseConfig.redirectUrl,
+        );
+        debugPrint('✅ Password reset link sent to $email');
+      } else {
+        rethrow;
+      }
+    } catch (e) {
+      debugPrint('❌ sendPasswordResetOTP error: $e');
+      rethrow;
+    }
+  }
+
+  /// Verify OTP code for password reset
+  /// This signs the user in, after which they can update their password
+  static Future<AuthResponse> verifyOTP(String email, String token) async {
+    if (!isAvailable) throw Exception('Supabase not available');
+    try {
+      // Verify the OTP code - this will sign the user in
+      final response = await _client!.auth.verifyOTP(
+        email: email,
+        token: token,
+        type: OtpType.email, // Use email type for signInWithOtp flow
+      );
+      debugPrint('✅ OTP verified, user signed in: $email');
+      return response;
+    } catch (e) {
+      debugPrint('❌ verifyOTP error: $e');
+      rethrow;
+    }
+  }
+
+  /// Update user password (used after clicking reset link).
+  static Future<void> updatePassword(String newPassword) async {
+    if (!isAvailable) return;
+    try {
+      await _client!.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+      debugPrint('✅ Password updated successfully');
+    } catch (e) {
+      debugPrint('❌ updatePassword error: $e');
+      rethrow;
+    }
+  }
+
+  /// Resend email verification.
+  static Future<void> resendVerificationEmail(String email) async {
+    if (!isAvailable) return;
+    try {
+      await _client!.auth.resend(type: OtpType.signup, email: email);
+    } catch (e) {
+      debugPrint('❌ resendVerification error: $e');
+      rethrow;
+    }
+  }
+
+  // ── Liked songs ─────────────────────────────────────────────────────────────
+
   static Future<List<Track>> getLikedSongs() async {
     if (!isAvailable || !isLoggedIn) return [];
-    
     try {
-      final response = await _client!
+      final rows = await _client!
           .from('liked_songs')
           .select()
           .eq('user_id', currentUser!.id)
           .order('liked_at', ascending: false);
-      
-      return (response as List).map((json) => Track(
-        title: json['song_title'],
-        artist: json['artist'],
-        duration: json['duration'] ?? '0:00',
-        audioUrl: json['audio_url'],
-        thumbnailUrl: json['thumbnail_url'],
-        coverColors: const [Color(0xFFD4B896), Color(0xFF8B6F47)],
-      )).toList();
+      return _rowsToTracks(rows as List);
     } catch (e) {
-      debugPrint('Get liked songs error: $e');
+      debugPrint('❌ getLikedSongs: $e');
       return [];
     }
   }
-  
-  /// Like a song
+
   static Future<bool> likeSong(Track track) async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
       await _client!.from('liked_songs').insert({
         'user_id': currentUser!.id,
@@ -255,15 +323,13 @@ class SupabaseService {
       });
       return true;
     } catch (e) {
-      debugPrint('Like song error: $e');
+      debugPrint('❌ likeSong: $e');
       return false;
     }
   }
-  
-  /// Unlike a song
+
   static Future<bool> unlikeSong(String songTitle) async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
       await _client!
           .from('liked_songs')
@@ -272,61 +338,30 @@ class SupabaseService {
           .eq('song_title', songTitle);
       return true;
     } catch (e) {
-      debugPrint('Unlike song error: $e');
+      debugPrint('❌ unlikeSong: $e');
       return false;
     }
   }
-  
-  /// Check if song is liked
-  static Future<bool> isSongLiked(String songTitle) async {
-    if (!isAvailable || !isLoggedIn) return false;
-    
-    try {
-      final response = await _client!
-          .from('liked_songs')
-          .select('id')
-          .eq('user_id', currentUser!.id)
-          .eq('song_title', songTitle)
-          .maybeSingle();
-      
-      return response != null;
-    } catch (e) {
-      debugPrint('Check liked song error: $e');
-      return false;
-    }
-  }
-  
-  // ==================== QUEUE ====================
-  
-  /// Get queue
+
+  // ── Queue ────────────────────────────────────────────────────────────────────
+
   static Future<List<Track>> getQueue() async {
     if (!isAvailable || !isLoggedIn) return [];
-    
     try {
-      final response = await _client!
+      final rows = await _client!
           .from('queue')
           .select()
           .eq('user_id', currentUser!.id)
           .order('position', ascending: true);
-      
-      return (response as List).map((json) => Track(
-        title: json['song_title'],
-        artist: json['artist'],
-        duration: json['duration'] ?? '0:00',
-        audioUrl: json['audio_url'],
-        thumbnailUrl: json['thumbnail_url'],
-        coverColors: const [Color(0xFFD4B896), Color(0xFF8B6F47)],
-      )).toList();
+      return _rowsToTracks(rows as List);
     } catch (e) {
-      debugPrint('Get queue error: $e');
+      debugPrint('❌ getQueue: $e');
       return [];
     }
   }
-  
-  /// Add to queue
+
   static Future<bool> addToQueue(Track track, int position) async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
       await _client!.from('queue').insert({
         'user_id': currentUser!.id,
@@ -339,78 +374,65 @@ class SupabaseService {
       });
       return true;
     } catch (e) {
-      debugPrint('Add to queue error: $e');
+      debugPrint('❌ addToQueue: $e');
       return false;
     }
   }
-  
-  /// Clear queue
+
   static Future<bool> clearQueue() async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
-      await _client!
-          .from('queue')
-          .delete()
-          .eq('user_id', currentUser!.id);
+      await _client!.from('queue').delete().eq('user_id', currentUser!.id);
       return true;
     } catch (e) {
-      debugPrint('Clear queue error: $e');
+      debugPrint('❌ clearQueue: $e');
       return false;
     }
   }
-  
-  // ==================== ALBUMS ====================
-  
-  /// Get user albums
+
+  // ── Albums ───────────────────────────────────────────────────────────────────
+
   static Future<List<Map<String, dynamic>>> getUserAlbums() async {
     if (!isAvailable || !isLoggedIn) return [];
-    
     try {
-      final response = await _client!
+      final rows = await _client!
           .from('albums')
           .select()
           .eq('user_id', currentUser!.id)
           .order('created_at', ascending: false);
-      
-      return List<Map<String, dynamic>>.from(response as List);
+      return List<Map<String, dynamic>>.from(rows as List);
     } catch (e) {
-      debugPrint('Get albums error: $e');
+      debugPrint('❌ getUserAlbums: $e');
       return [];
     }
   }
-  
-  /// Create album
+
   static Future<String?> createAlbum({
     required String name,
     String? description,
     bool isPublic = false,
   }) async {
     if (!isAvailable || !isLoggedIn) return null;
-    
     try {
-      final response = await _client!.from('albums').insert({
+      final row = await _client!.from('albums').insert({
         'user_id': currentUser!.id,
         'name': name,
         'description': description,
         'is_public': isPublic,
       }).select().single();
-      
-      return response['id'];
+      return row['id'] as String;
     } catch (e) {
-      debugPrint('Create album error: $e');
+      debugPrint('❌ createAlbum: $e');
       return null;
     }
   }
-  
-  /// Add track to album
+
   static Future<bool> addTrackToAlbum({
     required String albumId,
     required Track track,
     required int trackNumber,
   }) async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
       await _client!.from('album_tracks').insert({
         'album_id': albumId,
@@ -423,59 +445,44 @@ class SupabaseService {
       });
       return true;
     } catch (e) {
-      debugPrint('Add track to album error: $e');
+      debugPrint('❌ addTrackToAlbum: $e');
       return false;
     }
   }
-  
-  /// Get album tracks
+
   static Future<List<Track>> getAlbumTracks(String albumId) async {
     if (!isAvailable) return [];
-    
     try {
-      final response = await _client!
+      final rows = await _client!
           .from('album_tracks')
           .select()
           .eq('album_id', albumId)
           .order('track_number', ascending: true);
-      
-      return (response as List).map((json) => Track(
-        title: json['song_title'],
-        artist: json['artist'],
-        duration: json['duration'] ?? '0:00',
-        audioUrl: json['audio_url'],
-        thumbnailUrl: json['thumbnail_url'],
-        coverColors: const [Color(0xFFD4B896), Color(0xFF8B6F47)],
-      )).toList();
+      return _rowsToTracks(rows as List);
     } catch (e) {
-      debugPrint('Get album tracks error: $e');
+      debugPrint('❌ getAlbumTracks: $e');
       return [];
     }
   }
-  
-  // ==================== FOLLOWED ARTISTS ====================
-  
-  /// Get followed artists
+
+  // ── Followed artists ─────────────────────────────────────────────────────────
+
   static Future<List<String>> getFollowedArtists() async {
     if (!isAvailable || !isLoggedIn) return [];
-    
     try {
-      final response = await _client!
+      final rows = await _client!
           .from('followed_artists')
           .select('artist_name')
           .eq('user_id', currentUser!.id);
-      
-      return (response as List).map((json) => json['artist_name'] as String).toList();
+      return (rows as List).map((r) => r['artist_name'] as String).toList();
     } catch (e) {
-      debugPrint('Get followed artists error: $e');
+      debugPrint('❌ getFollowedArtists: $e');
       return [];
     }
   }
-  
-  /// Follow artist
+
   static Future<bool> followArtist(String artistName) async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
       await _client!.from('followed_artists').insert({
         'user_id': currentUser!.id,
@@ -483,15 +490,13 @@ class SupabaseService {
       });
       return true;
     } catch (e) {
-      debugPrint('Follow artist error: $e');
+      debugPrint('❌ followArtist: $e');
       return false;
     }
   }
-  
-  /// Unfollow artist
+
   static Future<bool> unfollowArtist(String artistName) async {
     if (!isAvailable || !isLoggedIn) return false;
-    
     try {
       await _client!
           .from('followed_artists')
@@ -500,8 +505,21 @@ class SupabaseService {
           .eq('artist_name', artistName);
       return true;
     } catch (e) {
-      debugPrint('Unfollow artist error: $e');
+      debugPrint('❌ unfollowArtist: $e');
       return false;
     }
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+
+  static List<Track> _rowsToTracks(List rows) {
+    return rows.map((r) => Track(
+      title: r['song_title'] as String? ?? '',
+      artist: r['artist'] as String? ?? '',
+      duration: r['duration'] as String? ?? '0:00',
+      audioUrl: r['audio_url'] as String?,
+      thumbnailUrl: r['thumbnail_url'] as String?,
+      coverColors: const [Color(0xFFD4B896), Color(0xFF8B6F47)],
+    )).toList();
   }
 }

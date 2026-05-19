@@ -1,179 +1,227 @@
-# VibeStream 🎵
+# HS Player 🎵
 
-A modern music streaming app built with Flutter and Supabase.
+A modern, cross-platform music streaming application built with Flutter and Supabase.
 
-## Features
+> **👋 New here?** Start with **[START_HERE.md](START_HERE.md)** for a guided tour!
 
-✨ **Music Streaming**
-- Search and play songs from YouTube
+![Flutter](https://img.shields.io/badge/Flutter-3.0+-blue.svg)
+![Dart](https://img.shields.io/badge/Dart-3.0+-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
+
+## ✨ Features
+
+### 🎵 Music Streaming
+- Stream music from Jamendo's extensive library
 - High-quality audio playback
-- Beautiful player interface with album art
+- Search by tracks, artists, and albums
+- Browse curated playlists and genres
 
-🎵 **Library Management**
-- Like songs and save to your library
-- Create custom playlists
-- Organize music into albums
-- Follow your favorite artists
+### 📚 Library Management
+- Create and manage custom albums
+- Like songs and build your collection
+- Queue management with drag-and-drop
+- Local music file support
 
-☁️ **Cloud Sync**
-- Powered by Supabase
+### 🔐 User Authentication
+- Secure email/password authentication
+- Password reset with OTP verification
+- Session persistence across devices
+- Profile management
+
+### 🎨 Modern UI
+- Beautiful dark and light themes
+- Smooth animations and transitions
+- Responsive design for all screen sizes
+- Intuitive navigation
+
+### ☁️ Cloud Sync
 - Sync your library across devices
-- Secure authentication
 - Real-time updates
+- Offline mode support
+- Secure data storage with Supabase
 
-🔐 **Authentication**
-- Email/Password sign up
-- Google Sign In
-- Apple Sign In (coming soon)
-- Email verification with deep linking
-
-📱 **Cross-Platform**
-- Android
-- iOS (coming soon)
-- Windows Desktop
-- Web (coming soon)
-
-## Download
-
-### Android APK
-
-Download the latest APK from [Releases](../../releases) or [Actions](../../actions) (Artifacts section).
-
-### Build from Source
-
-```bash
-# Clone the repository
-git clone https://github.com/YOUR_USERNAME/vibestream.git
-cd vibestream
-
-# Install dependencies
-flutter pub get
-
-# Run on connected device
-flutter run --release
-
-# Or build APK
-flutter build apk --release
-```
-
-## Setup
+## 🚀 Quick Start
 
 ### Prerequisites
+- Flutter SDK 3.0 or higher
+- Dart SDK 3.0 or higher
+- A Supabase account (free tier available)
+- Jamendo API Client ID (free)
 
-- Flutter SDK 3.24.0 or higher
-- Dart 3.0 or higher
-- Android Studio (for Android builds)
-- Xcode (for iOS builds, macOS only)
+### Installation
 
-### Supabase Configuration
+1. **Clone the repository**
+   ```bash
+   git clone <repository-url>
+   cd haseeb
+   ```
 
-1. Create a Supabase project at https://supabase.com
-2. Copy your project URL and anon key
-3. Update `lib/config/supabase_config.dart`:
+2. **Install dependencies**
+   ```bash
+   flutter pub get
+   ```
 
+3. **Configure Supabase**
+   - Create a project at [supabase.com](https://supabase.com)
+   - Copy `lib/config/supabase_config.dart.example` to `lib/config/supabase_config.dart`
+   - Update with your credentials from Supabase Dashboard → Settings → API
+   - Run the database migration from `supabase/migrations/001_initial_schema.sql`
+   - Run `supabase/migrations/002_disable_trigger.sql`
+
+4. **Configure Jamendo**
+   - Get your API key from [Jamendo Developer Portal](https://developer.jamendo.com)
+   - Copy `lib/config/jamendo_config.dart.example` to `lib/config/jamendo_config.dart`
+   - Update with your Client ID
+
+   > ⚠️ **Security Note**: Never commit your actual config files! See [SECURITY.md](SECURITY.md) for details.
+
+5. **Run the app**
+   ```bash
+   flutter run
+   ```
+
+For detailed setup instructions, see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)
+
+## 📖 Documentation
+
+### Getting Started
+- **[Start Here](START_HERE.md)** 👋 - New to the project? Start here!
+- **[Setup Guide](docs/SETUP_GUIDE.md)** - Detailed installation and configuration
+- **[Quick Setup Checklist](docs/QUICK_SETUP_CHECKLIST.md)** - Fast setup for experienced users
+
+### Technical Documentation
+- **[Technologies Used](TECHNOLOGIES_USED.md)** ⭐ - Complete list of all technologies and packages
+- **[Architecture Diagram](ARCHITECTURE_DIAGRAM.md)** ⭐ - Visual architecture and data flow
+
+### Configuration
+- **[Jamendo Setup](docs/JAMENDO_CLIENT_ID_SETUP.md)** - Get your Jamendo API key
+- **[Supabase Setup](docs/SUPABASE_ENABLE_EMAIL_OTP.md)** - Configure email authentication
+- **[Signup Fix](docs/SIGNUP_FIX_FINAL.md)** - Troubleshooting signup issues
+
+### Additional Resources
+- **[Documentation Index](docs/INDEX.md)** - Complete documentation overview
+- **[Archive](docs/ARCHIVE/)** - Historical development documentation
+
+## 🏗️ Project Structure
+
+```
+lib/
+├── config/           # Configuration files (Supabase, Jamendo)
+├── models.dart       # Data models
+├── screens/          # UI screens
+├── services/         # Business logic and API services
+├── widgets/          # Reusable UI components
+├── theme.dart        # App theming
+├── controller.dart   # State management
+└── main.dart         # App entry point
+
+supabase/
+├── migrations/       # Database schema migrations
+└── diagnostics/      # Database diagnostic scripts
+
+docs/                 # Documentation
+└── ARCHIVE/          # Historical development docs
+```
+
+## 🛠️ Built With
+
+- **[Flutter](https://flutter.dev)** - UI framework
+- **[Supabase](https://supabase.com)** - Backend and authentication
+- **[Jamendo](https://www.jamendo.com)** - Music streaming API
+- **[just_audio](https://pub.dev/packages/just_audio)** - Audio playback
+- **[file_picker](https://pub.dev/packages/file_picker)** - Local file selection
+
+## 🎯 Key Features Implementation
+
+### Audio Playback
+- Powered by `just_audio` for reliable cross-platform playback
+- Background audio support
+- Gapless playback
+- Audio focus management
+
+### State Management
+- Custom `AppController` for centralized state
+- Reactive UI updates with `ChangeNotifier`
+- Persistent state across app restarts
+
+### Database
+- PostgreSQL via Supabase
+- Row Level Security (RLS) for data protection
+- Real-time subscriptions
+- Automatic profile creation
+
+## 🔧 Configuration Files
+
+### Supabase (`lib/config/supabase_config.dart`)
 ```dart
 static const String supabaseUrl = 'YOUR_SUPABASE_URL';
 static const String supabaseAnonKey = 'YOUR_ANON_KEY';
 ```
 
-4. Set up the database tables (run the SQL in `supabase_setup_fixed.sql`)
-5. Configure authentication providers in Supabase dashboard
-
-### Deep Linking Setup (for Email Verification)
-
-Add these redirect URLs in Supabase dashboard:
-
-```
-https://YOUR_PROJECT.supabase.co/auth/v1/callback
-io.supabase.vibestream://login-callback
+### Jamendo (`lib/config/jamendo_config.dart`)
+```dart
+static const String clientId = 'YOUR_CLIENT_ID';
 ```
 
-## Tech Stack
+## 🐛 Troubleshooting
 
-- **Framework:** Flutter 3.24.0
-- **Backend:** Supabase (PostgreSQL, Auth, Storage)
-- **Audio:** audioplayers package
-- **YouTube:** youtube_explode_dart
-- **State Management:** Provider pattern
-- **UI:** Material Design 3
+### Common Issues
 
-## Project Structure
+**Signup Errors**
+- Run `supabase/migrations/002_disable_trigger.sql` in Supabase SQL Editor
+- See [docs/SIGNUP_FIX_FINAL.md](docs/SIGNUP_FIX_FINAL.md) for details
 
+**Audio Playback Issues**
+- Check internet connection for streaming
+- Verify Jamendo API credentials
+- For local files, ensure proper file permissions
+
+**Build Issues**
+```bash
+flutter clean
+flutter pub get
+flutter run
 ```
-lib/
-├── config/          # Configuration files
-├── models/          # Data models
-├── screens/         # UI screens
-├── services/        # Business logic & API calls
-├── widgets/         # Reusable widgets
-└── theme.dart       # App theme & colors
-```
 
-## Features in Detail
+**Database Issues**
+- Verify Supabase credentials in `lib/config/supabase_config.dart`
+- Check that migrations have been run
+- Ensure RLS policies are enabled
 
-### Music Playback
-- Stream audio from YouTube
-- Play/pause, skip, shuffle, repeat
-- Background playback
-- Lock screen controls
-- Queue management
+## 📱 Platform Support
 
-### Library
-- Browse all your music
-- Filter by songs, albums, artists
-- Search functionality
-- Sort options
+- ✅ Windows
+- ✅ macOS
+- ✅ Linux
+- ✅ Android
+- ✅ iOS
+- ✅ Web
 
-### Playlists
-- Create unlimited playlists
-- Add/remove songs
-- Reorder tracks
-- Share playlists (coming soon)
-
-### Cloud Sync
-- Automatic sync with Supabase
-- Works offline with local cache
-- Conflict resolution
-- Real-time updates
-
-## Screenshots
-
-(Add screenshots here)
-
-## Contributing
+## 🤝 Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 
-## License
+## 🔐 Security
+
+This project uses API keys and credentials that should not be committed to version control. See [SECURITY.md](SECURITY.md) for:
+- Setup instructions for configuration files
+- Security best practices
+- What to do if credentials are leaked
+
+## 📄 License
 
 This project is licensed under the MIT License - see the LICENSE file for details.
 
-## Acknowledgments
+## 🙏 Acknowledgments
 
-- Flutter team for the amazing framework
-- Supabase for the backend infrastructure
-- youtube_explode_dart for YouTube integration
-- All open source contributors
+- Music provided by [Jamendo](https://www.jamendo.com)
+- Backend powered by [Supabase](https://supabase.com)
+- Built with [Flutter](https://flutter.dev)
 
-## Support
+## 📧 Contact
 
-For issues and questions:
-- Open an issue on GitHub
-- Email: seebafidi956@gmail.com
-
-## Roadmap
-
-- [ ] iOS support
-- [ ] Offline mode improvements
-- [ ] Lyrics display
-- [ ] Social features (share, follow friends)
-- [ ] Podcast support
-- [ ] Desktop apps (macOS, Linux)
-- [ ] Web app
-- [ ] Smart recommendations
-- [ ] Equalizer
-- [ ] Sleep timer
+For questions or support, please open an issue on GitHub.
 
 ---
 
-Made with ❤️ using Flutter and Supabase
+**Note**: This is a demonstration project. Ensure you comply with Jamendo's terms of service and API usage guidelines when using this application.

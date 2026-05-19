@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import '../theme.dart';
 import '../data.dart';
 import '../models.dart';
@@ -59,6 +60,8 @@ class _SearchScreenState extends State<SearchScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _searchBar(),
+          const SizedBox(height: 16),
+          _localMusicButton(context),
           const SizedBox(height: 24),
           if (_query.isNotEmpty && c.searchResults.isNotEmpty)
             _youtubeResults(c)
@@ -82,9 +85,9 @@ class _SearchScreenState extends State<SearchScreen> {
     return Container(
       height: 50,
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
+        color: AppColors.getSurfaceAlt(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
+        border: Border.all(color: AppColors.getDivider(context).withValues(alpha: 0.6)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
@@ -99,8 +102,8 @@ class _SearchScreenState extends State<SearchScreen> {
             child: TextField(
               controller: _ctrl,
               cursorColor: AppColors.primary,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: AppColors.getTextPrimary(context),
                 fontSize: 14,
               ),
               onSubmitted: (v) {
@@ -110,23 +113,23 @@ class _SearchScreenState extends State<SearchScreen> {
                   v.trim(),
                   Icons.search_rounded,
                 );
-                // Search YouTube
-                controller.searchYouTubeMusic(v.trim());
+                // Search Jamendo
+                controller.searchJamendoMusic(v.trim());
               },
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: 'Artists, songs, or podcasts',
-                hintStyle: TextStyle(color: AppColors.textMuted, fontSize: 14),
+                hintStyle: TextStyle(color: AppColors.getTextMuted(context), fontSize: 14),
               ),
             ),
           ),
           if (_query.isNotEmpty)
             GestureDetector(
               onTap: () => _ctrl.clear(),
-              child: const Icon(
+              child: Icon(
                 Icons.close_rounded,
-                color: AppColors.textMuted,
+                color: AppColors.getTextMuted(context),
                 size: 18,
               ),
             )
@@ -162,12 +165,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: AppColors.getSurface(context),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.tune_rounded,
-                  color: AppColors.textSecondary,
+                  color: AppColors.getTextSecondary(context),
                   size: 16,
                 ),
               ),
@@ -187,16 +190,16 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Center(
           child: Column(
             children: [
-              const Icon(
+              Icon(
                 Icons.search_off_rounded,
-                color: AppColors.textMuted,
+                color: AppColors.getTextMuted(context),
                 size: 48,
               ),
               const SizedBox(height: 12),
               Text(
                 'No results for "$_query"',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: AppColors.getTextSecondary(context),
                   fontSize: 14,
                 ),
               ),
@@ -210,8 +213,8 @@ class _SearchScreenState extends State<SearchScreen> {
       children: [
         Text(
           'Results for "$_query"',
-          style: const TextStyle(
-            color: AppColors.textPrimary,
+          style: TextStyle(
+            color: AppColors.getTextPrimary(context),
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
@@ -243,7 +246,7 @@ class _SearchScreenState extends State<SearchScreen> {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
+                color: AppColors.getSurfaceAlt(context),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(icon, color: AppColors.primarySoft, size: 18),
@@ -323,12 +326,12 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         const SizedBox(height: 14),
         if (items.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
               child: Text(
                 'Your recent searches will show up here',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                style: TextStyle(color: AppColors.getTextMuted(context), fontSize: 12),
               ),
             ),
           )
@@ -343,8 +346,11 @@ class _SearchScreenState extends State<SearchScreen> {
                 final s = items[i];
                 return InkWell(
                   borderRadius: BorderRadius.circular(40),
-                  onTap: () {
+                  onTap: () async {
                     _ctrl.text = s.name;
+                    final controller = AppScope.of(context, listen: false);
+                    await controller.searchJamendoMusic(s.name);
+                    if (!context.mounted) return;
                     showSnack(context, 'Searching ${s.name}');
                   },
                   child: Column(
@@ -381,8 +387,8 @@ class _SearchScreenState extends State<SearchScreen> {
                           textAlign: TextAlign.center,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: AppColors.getTextPrimary(context),
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -426,12 +432,18 @@ class _SearchScreenState extends State<SearchScreen> {
             final cat = items[i];
             return InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () {
-                AppScope.of(context, listen: false)
-                    .addRecentSearch(cat.name, cat.icon);
+              onTap: () async {
+                final controller = AppScope.of(context, listen: false);
+                controller.addRecentSearch(cat.name, cat.icon);
+                
+                // Search for music by genre
+                _ctrl.text = cat.name;
+                await controller.searchJamendoMusic(cat.name);
+                
+                if (!context.mounted) return;
                 showSnack(
                   context,
-                  'Browsing ${cat.name}',
+                  'Searching ${cat.name}',
                   icon: cat.icon,
                 );
               },
@@ -504,7 +516,7 @@ class _SearchScreenState extends State<SearchScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text(
-              'Results from YouTube',
+              'Search Results',
               style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 16,
@@ -513,8 +525,8 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
             Text(
               '${c.searchResults.length} found',
-              style: const TextStyle(
-                color: AppColors.textMuted,
+              style: TextStyle(
+                color: AppColors.getTextMuted(context),
                 fontSize: 12,
               ),
             ),
@@ -529,7 +541,7 @@ class _SearchScreenState extends State<SearchScreen> {
             final result = c.searchResults[i];
             return InkWell(
               onTap: () async {
-                await c.playYouTubeTrack(result);
+                await c.playJamendoTrack(result);
                 if (!context.mounted) return;
                 showSnack(
                   context,
@@ -547,21 +559,27 @@ class _SearchScreenState extends State<SearchScreen> {
                       height: 56,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(8),
-                        color: AppColors.surfaceAlt,
+                        color: AppColors.getSurfaceAlt(context),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          result.thumbnailUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return const Icon(
-                              Icons.music_note_rounded,
-                              color: AppColors.primarySoft,
-                              size: 24,
-                            );
-                          },
-                        ),
+                        child: result.thumbnailUrl != null
+                            ? Image.network(
+                                result.thumbnailUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return const Icon(
+                                    Icons.music_note_rounded,
+                                    color: AppColors.primarySoft,
+                                    size: 24,
+                                  );
+                                },
+                              )
+                            : const Icon(
+                                Icons.music_note_rounded,
+                                color: AppColors.primarySoft,
+                                size: 24,
+                              ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -574,8 +592,8 @@ class _SearchScreenState extends State<SearchScreen> {
                             result.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: AppColors.getTextPrimary(context),
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -585,32 +603,24 @@ class _SearchScreenState extends State<SearchScreen> {
                             result.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: AppColors.getTextSecondary(context),
                               fontSize: 12,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Row(
                             children: [
-                              const Icon(
-                                Icons.play_circle_outline_rounded,
-                                color: AppColors.textMuted,
+                              Icon(
+                                Icons.music_note_rounded,
+                                color: AppColors.getTextMuted(context),
                                 size: 12,
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                result.viewCount,
-                                style: const TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 11,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
                                 result.duration,
-                                style: const TextStyle(
-                                  color: AppColors.textMuted,
+                                style: TextStyle(
+                                  color: AppColors.getTextMuted(context),
                                   fontSize: 11,
                                 ),
                               ),
@@ -621,9 +631,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                     // More button
                     IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.more_vert_rounded,
-                        color: AppColors.textMuted,
+                        color: AppColors.getTextMuted(context),
                         size: 20,
                       ),
                       onPressed: () {
@@ -635,7 +645,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               icon: Icons.play_arrow_rounded,
                               label: 'Play now',
                               onTap: () async {
-                                await c.playYouTubeTrack(result);
+                                await c.playJamendoTrack(result);
                                 if (!context.mounted) return;
                                 showSnack(context, 'Playing ${result.title}');
                               },
@@ -643,7 +653,9 @@ class _SearchScreenState extends State<SearchScreen> {
                             SheetAction(
                               icon: Icons.queue_music_rounded,
                               label: 'Add to queue',
-                              onTap: () {
+                              onTap: () async {
+                                await c.addTrackToQueue(result);
+                                if (!context.mounted) return;
                                 showSnack(context, 'Added to queue');
                               },
                             ),
@@ -688,7 +700,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
             SizedBox(height: 16),
             Text(
-              'Searching YouTube...',
+              'Searching music...',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 14,
@@ -724,7 +736,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ElevatedButton(
               onPressed: () {
                 final controller = AppScope.of(context, listen: false);
-                controller.searchYouTubeMusic(_query);
+                controller.searchJamendoMusic(_query);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
@@ -740,5 +752,144 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     );
+  }
+
+  Widget _localMusicButton(BuildContext context) {
+    return InkWell(
+      onTap: () => _pickLocalMusicFile(context),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF10B981), Color(0xFF059669)],
+          ),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF10B981).withValues(alpha: 0.3),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.folder_open_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Browse Local Music',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Play music from your device',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: Colors.white,
+              size: 16,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickLocalMusicFile(BuildContext context) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: false,
+      );
+
+      if (result == null || result.files.isEmpty) {
+        // User cancelled
+        return;
+      }
+
+      final file = result.files.first;
+      final filePath = file.path;
+
+      if (filePath == null) {
+        if (!context.mounted) return;
+        showSnack(
+          context,
+          'Could not access file',
+          icon: Icons.error_outline_rounded,
+        );
+        return;
+      }
+
+      // Extract file name without extension for title
+      final fileName = file.name;
+      final title = fileName.contains('.')
+          ? fileName.substring(0, fileName.lastIndexOf('.'))
+          : fileName;
+
+      // Create a Track object for the local file
+      final track = Track(
+        title: title,
+        artist: 'Local File',
+        duration: '0:00', // Duration will be detected by audio player
+        plays: '',
+        dateAdded: DateTime.now().toString(),
+        coverColors: const [Color(0xFF10B981), Color(0xFF059669)],
+        audioUrl: filePath, // Local file path
+        thumbnailUrl: null,
+      );
+
+      if (!context.mounted) return;
+      final controller = AppScope.of(context, listen: false);
+
+      // Play the track
+      await controller.playTrack(track);
+
+      if (!context.mounted) return;
+      showSnack(
+        context,
+        'Playing $title',
+        icon: Icons.play_arrow_rounded,
+      );
+    } catch (e) {
+      debugPrint('Error picking local music file: $e');
+      if (!context.mounted) return;
+      showSnack(
+        context,
+        'Failed to open file: $e',
+        icon: Icons.error_outline_rounded,
+      );
+    }
   }
 }

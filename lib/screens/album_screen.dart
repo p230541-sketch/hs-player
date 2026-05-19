@@ -14,9 +14,9 @@ class AlbumScreen extends StatelessWidget {
     final ctrl = AppScope.of(context);
     
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.getBackground(context),
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.bgGradient),
+        decoration: BoxDecoration(gradient: AppColors.getBgGradient(context)),
         child: CustomScrollView(
           slivers: [
             _buildAppBar(context),
@@ -194,12 +194,12 @@ class AlbumScreen extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.surfaceAlt.withValues(alpha: 0.5),
+              color: AppColors.getSurfaceAlt(context).withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isPlaying 
                   ? AppColors.primary.withValues(alpha: 0.5)
-                  : AppColors.divider.withValues(alpha: 0.3),
+                  : AppColors.getDivider(context).withValues(alpha: 0.3),
               ),
             ),
             child: Row(

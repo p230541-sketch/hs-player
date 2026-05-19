@@ -97,7 +97,7 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.bgGradient),
+        decoration: BoxDecoration(gradient: AppColors.getBgGradient(context)),
         child: Stack(
           children: [
             // Animated background glows
@@ -182,10 +182,10 @@ class _SplashScreenState extends State<SplashScreen>
                     builder: (context, child) {
                       return Opacity(
                         opacity: _scaleAnimation.value.clamp(0.0, 1.0),
-                        child: const Text(
-                          'VibeStream',
+                        child: Text(
+                          'HS Player',
                           style: TextStyle(
-                            color: AppColors.textPrimary,
+                            color: AppColors.getTextPrimary(context),
                             fontSize: 36,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1,
@@ -203,10 +203,10 @@ class _SplashScreenState extends State<SplashScreen>
                     builder: (context, child) {
                       return Opacity(
                         opacity: (_scaleAnimation.value * 0.7).clamp(0.0, 1.0),
-                        child: const Text(
+                        child: Text(
                           'Your Music, Your Vibe',
                           style: TextStyle(
-                            color: AppColors.textMuted,
+                            color: AppColors.getTextMuted(context),
                             fontSize: 16,
                             fontWeight: FontWeight.w500,
                             letterSpacing: 0.5,

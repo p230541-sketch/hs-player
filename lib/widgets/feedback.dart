@@ -7,7 +7,7 @@ void showSnack(BuildContext context, String message, {IconData? icon}) {
     ..showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.getSurface(context),
         elevation: 8,
         margin: const EdgeInsets.all(16),
         duration: const Duration(seconds: 2),
@@ -26,8 +26,8 @@ void showSnack(BuildContext context, String message, {IconData? icon}) {
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: AppColors.getTextPrimary(context),
                   fontSize: 13,
                 ),
               ),
@@ -49,9 +49,9 @@ void showActionSheet(
     isScrollControlled: true,
     builder: (sheetCtx) => Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.getSurface(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
+        border: Border.all(color: AppColors.getDivider(context).withValues(alpha: 0.6)),
       ),
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
       child: Column(
@@ -62,7 +62,7 @@ void showActionSheet(
             height: 4,
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
-              color: AppColors.divider,
+              color: AppColors.getDivider(context),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -72,15 +72,15 @@ void showActionSheet(
               alignment: Alignment.centerLeft,
               child: Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: AppColors.getTextPrimary(context),
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ),
-          const Divider(color: AppColors.divider, height: 1),
+          Divider(color: AppColors.getDivider(context), height: 1),
           ...actions.map(
             (a) => InkWell(
               onTap: () {
@@ -98,7 +98,7 @@ void showActionSheet(
                       a.icon,
                       color: a.destructive
                           ? Colors.redAccent
-                          : AppColors.textSecondary,
+                          : AppColors.getTextSecondary(context),
                       size: 20,
                     ),
                     const SizedBox(width: 14),
@@ -107,7 +107,7 @@ void showActionSheet(
                       style: TextStyle(
                         color: a.destructive
                             ? Colors.redAccent
-                            : AppColors.textPrimary,
+                            : AppColors.getTextPrimary(context),
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                       ),
@@ -146,28 +146,28 @@ Future<bool> showConfirmDialog(
   return await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: AppColors.getSurface(context),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: AppColors.divider),
+            side: BorderSide(color: AppColors.getDivider(context)),
           ),
           title: Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: AppColors.getTextPrimary(context),
               fontWeight: FontWeight.w700,
             ),
           ),
           content: Text(
             message,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.getTextSecondary(context)),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(
+              child: Text(
                 'Cancel',
-                style: TextStyle(color: AppColors.textMuted),
+                style: TextStyle(color: AppColors.getTextMuted(context)),
               ),
             ),
             TextButton(

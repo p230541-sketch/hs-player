@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../controller.dart';
 import '../models.dart';
-import '../data.dart';
 import '../widgets/feedback.dart';
 import '../widgets/cover_art.dart';
 
@@ -13,19 +12,13 @@ class LikedSongsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ctrl = AppScope.of(context);
     
-    // Get all tracks that are liked
-    final allTracks = [
-      ...popularTracks,
-      ...playlistTracks,
-      ...ctrl.searchResults.map((r) => r.toTrack()),
-    ];
-    
-    final likedTracks = allTracks.where((track) => ctrl.isLiked(track.title)).toList();
+    // Get liked tracks from controller
+    final likedTracks = ctrl.likedTracks;
     
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.getBackground(context),
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.bgGradient),
+        decoration: BoxDecoration(gradient: AppColors.getBgGradient(context)),
         child: CustomScrollView(
           slivers: [
             _buildAppBar(context, likedTracks.length),
@@ -249,12 +242,12 @@ class LikedSongsScreen extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.surfaceAlt.withValues(alpha: 0.5),
+              color: AppColors.getSurfaceAlt(context).withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isPlaying 
                   ? AppColors.primary.withValues(alpha: 0.5)
-                  : AppColors.divider.withValues(alpha: 0.3),
+                  : AppColors.getDivider(context).withValues(alpha: 0.3),
               ),
             ),
             child: Row(
@@ -357,64 +350,62 @@ class LikedSongsScreen extends StatelessWidget {
   }
 
   Widget _buildEmptyState() {
-    return SliverFillRemaining(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(48),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.favorite_border_rounded,
-                size: 80,
-                color: AppColors.textMuted.withValues(alpha: 0.5),
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(48, 24, 48, 48),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.favorite_border_rounded,
+              size: 80,
+              color: AppColors.textMuted.withValues(alpha: 0.5),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'No liked songs yet',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
               ),
-              const SizedBox(height: 24),
-              const Text(
-                'No liked songs yet',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Songs you like will appear here.\nTap the ♥ on any song to add it to your collection.',
+              style: TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 14,
+                height: 1.4,
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'Songs you like will appear here.\nTap the ♥ on any song to add it to your collection.',
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              
-              // Browse music button
-              Builder(
-                builder: (context) => GestureDetector(
-                  onTap: () => Navigator.pop(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [AppColors.primary, AppColors.primaryDeep],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            
+            // Browse music button
+            Builder(
+              builder: (context) => GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.primary, AppColors.primaryDeep],
                     ),
-                    child: const Text(
-                      'Browse Music',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: const Text(
+                    'Browse Music',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,0 +1,12 @@
+/// HS Player — Jamendo API Configuration
+///
+/// SETUP INSTRUCTIONS:
+/// 1. Copy this file to 'jamendo_config.dart' (remove .example)
+/// 2. Get your API Client ID from https://developer.jamendo.com
+/// 3. Replace 'YOUR_CLIENT_ID_HERE' below
+///
+class JamendoConfig {
+  // Jamendo API Client ID
+  // Get yours at: https://developer.jamendo.com/signup
+  static const String clientId = 'YOUR_CLIENT_ID_HERE';
+}

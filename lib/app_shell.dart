@@ -6,7 +6,7 @@ import 'widgets/bottom_player.dart';
 import 'widgets/bottom_nav.dart';
 import 'widgets/feedback.dart';
 import 'screens/home_screen.dart';
-import 'screens/search_screen_youtube.dart';
+import 'screens/search_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/artist_screen.dart';
 import 'screens/now_playing_screen.dart';
@@ -26,6 +26,41 @@ class _AppShellState extends State<AppShell> {
   bool _showArtist = false;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
+  @override
+  void initState() {
+    super.initState();
+    // Show welcome notification after login
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = SupabaseService.currentUser;
+      final name = user?.userMetadata?['username'] as String? ??
+          user?.email?.split('@')[0] ??
+          'there';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.all(16),
+            duration: const Duration(seconds: 3),
+            backgroundColor: AppColors.primary,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_outline_rounded,
+                    color: Colors.white, size: 18),
+                const SizedBox(width: 10),
+                Text(
+                  'Welcome back, $name! 🎵',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    });
+  }
+
   String get _title {
     if (_showArtist) return 'Artist';
     switch (_index) {
@@ -42,7 +77,7 @@ class _AppShellState extends State<AppShell> {
     if (_showArtist) return ArtistScreen(onBack: () => setState(() => _showArtist = false));
     switch (_index) {
       case 1:
-        return const SearchScreenYouTube();
+        return const SearchScreen();
       case 2:
         return const LibraryScreen();
       default:
@@ -90,7 +125,7 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       key: _scaffoldKey,
       extendBody: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.getBackground(context),
       drawer: AppDrawerPanel(
         onOpenArtist: _openArtist,
         onLogout: _handleLogout,
@@ -109,8 +144,8 @@ class _AppShellState extends State<AppShell> {
         leadingWidth: 60,
         title: Text(
           _title,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
+          style: TextStyle(
+            color: AppColors.getTextPrimary(context),
             fontWeight: FontWeight.w800,
             fontSize: 17,
             letterSpacing: -0.3,
@@ -135,7 +170,7 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.bgGradient),
+        decoration: BoxDecoration(gradient: AppColors.getBgGradient(context)),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 280),
           child: KeyedSubtree(
@@ -164,11 +199,11 @@ class _AppShellState extends State<AppShell> {
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
+        color: AppColors.getSurfaceAlt(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
+        border: Border.all(color: AppColors.getDivider(context).withValues(alpha: 0.6)),
       ),
-      child: Icon(icon, color: AppColors.textPrimary, size: 18),
+      child: Icon(icon, color: AppColors.getTextPrimary(context), size: 18),
     );
   }
 }

@@ -1,23 +1,65 @@
+/// HS Player — Central State Controller
+///
+/// [AppController] is a [ChangeNotifier] that manages all app state:
+///   - Audio playback (play, pause, seek, queue)
+///   - Music search results
+///   - User preferences (liked songs, followed artists)
+///   - User albums
+///   - Supabase cloud sync
+///
+/// It is provided to the entire widget tree via [AppScope] (InheritedNotifier).
+library;
+/// Widgets call [AppScope.of(context)] to read state or trigger actions.
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:just_audio/just_audio.dart';
 import 'models.dart';
-import 'data.dart';
-import 'services/youtube_service.dart';
+import 'services/jamendo_service.dart';
 import 'services/supabase_service.dart';
+import 'services/connectivity_service.dart';
 
 class AppController extends ChangeNotifier {
   AppController()
-      : _queue = List<Track>.from(popularTracks),
-        _recents = List<RecentSearch>.from(recentSearches),
-        _likedTracks = {popularTracks.first.title},
-        _following = {'Luna Ethereal'} {
+      : _queue = [],
+        _recents = [],
+        _likedTracks = {},
+        _following = {} {
     _initAudioPlayer();
-    _loadSupabaseData();
+    // Don't load Supabase data in constructor — user may not be logged in yet.
+    // Call loadUserData() explicitly after login.
+  }
+
+  /// Call this after the user successfully signs in to sync their data.
+  Future<void> loadUserData() async {
+    await _loadSupabaseData();
+  }
+
+  /// Call this on logout to wipe all user-specific state.
+  void clearUserData() {
+    _queue = [];
+    _currentIndex = 0;
+    _likedTracks.clear();
+    _likedTrackObjects.clear();
+    _following.clear();
+    _recents = [];
+    _userAlbums = [];
+    searchResults = [];
+    searchError = '';
+    audioError = null;
+    isLoadingTrack = false;
+    loadingTrackId = null;
+    isPlaying = false;
+    progress = 0;
+    _duration = Duration.zero;
+    _position = Duration.zero;
+    _audioPlayer.stop();
+    notifyListeners();
+    debugPrint('🧹 User data cleared');
   }
 
   final AudioPlayer _audioPlayer = AudioPlayer();
-  final YouTubeService _youtubeService = YouTubeService();
+  final JamendoService _jamendoService = JamendoService();
   
   List<Track> _queue;
   int _currentIndex = 0;
@@ -31,8 +73,13 @@ class AppController extends ChangeNotifier {
   
   // Search state
   bool isSearching = false;
-  List<SearchResult> searchResults = [];
+  List<Track> searchResults = [];
   String searchError = '';
+  
+  // Audio playback state
+  String? audioError; // Error message for audio playback issues
+  bool isLoadingTrack = false; // True while fetching stream URL
+  String? loadingTrackId; // ID of the track currently being loaded
 
   final Set<String> _likedTracks;
   final Set<String> _following;
@@ -41,37 +88,31 @@ class AppController extends ChangeNotifier {
   String? logoutMessage;
   String? selectedArtistName; // Currently selected artist
   List<Album> _userAlbums = []; // User's albums
+  final List<Track> _likedTrackObjects = []; // Full Track objects for liked songs
+  ThemeMode _themeMode = ThemeMode.dark; // Current theme mode
 
-  Track get currentTrack => _queue[_currentIndex];
+  Track get currentTrack => _queue.isNotEmpty ? _queue[_currentIndex] : Track.empty();
+  List<Track> get queue => List.unmodifiable(_queue);
+  int get currentQueueIndex => _currentIndex;
   List<RecentSearch> get recents => _recents;
   Duration get duration => _duration;
   Duration get position => _position;
   List<Album> get userAlbums => _userAlbums;
+  List<Track> get likedTracks => List.unmodifiable(_likedTrackObjects);
+  ThemeMode get themeMode => _themeMode;
 
   bool isLiked(String title) => _likedTracks.contains(title);
   bool isFollowing(String name) => _following.contains(name);
   
-  // Get list of followed artists
-  List<Artist> get followedArtists {
-    return allArtists.where((artist) => _following.contains(artist.name)).toList();
-  }
-  
-  // Get currently selected artist or default to first followed artist
-  Artist? get selectedArtist {
-    if (selectedArtistName != null) {
-      try {
-        return allArtists.firstWhere((a) => a.name == selectedArtistName);
-      } catch (e) {
-        // Artist not found
-      }
-    }
-    // Return first followed artist or first artist in list
-    if (followedArtists.isNotEmpty) {
-      return followedArtists.first;
-    }
-    return allArtists.isNotEmpty ? allArtists.first : null;
-  }
-  
+  // Get list of followed artists (names only — no local artist objects)
+  List<String> get followedArtistNames => List.unmodifiable(_following);
+
+  // followedArtists returns an empty list since we no longer have local artist data
+  List<Artist> get followedArtists => [];
+
+  // selectedArtist is always null without local artist data
+  Artist? get selectedArtist => null;
+
   // Select an artist to view their profile
   void selectArtist(String artistName) {
     selectedArtistName = artistName;
@@ -79,43 +120,34 @@ class AppController extends ChangeNotifier {
   }
 
   void _initAudioPlayer() {
-    // Set audio context for Windows (required for audio playback)
-    _audioPlayer.setAudioContext(AudioContext(
-      iOS: AudioContextIOS(
-        category: AVAudioSessionCategory.playback,
-        options: {
-          AVAudioSessionOptions.mixWithOthers,
-        },
-      ),
-      android: AudioContextAndroid(
-        isSpeakerphoneOn: false,
-        stayAwake: true,
-        contentType: AndroidContentType.music,
-        usageType: AndroidUsageType.media,
-        audioFocus: AndroidAudioFocus.gain,
-      ),
-    ));
+    debugPrint('🎵 Initializing audio player...');
     
-    // Set release mode to keep playing
-    _audioPlayer.setReleaseMode(ReleaseMode.stop);
+    // Set loop mode (equivalent to release mode in audioplayers)
+    _audioPlayer.setLoopMode(LoopMode.off);
     
     // Set volume to maximum
     _audioPlayer.setVolume(1.0);
     
+    debugPrint('🎵 Audio player configured successfully');
+    
     // Listen to player state changes
-    _audioPlayer.onPlayerStateChanged.listen((state) {
-      isPlaying = state == PlayerState.playing;
+    _audioPlayer.playerStateStream.listen((state) {
+      debugPrint('🎵 Player state: ${state.playing ? "playing" : "paused"}, processing: ${state.processingState}');
+      isPlaying = state.playing;
       notifyListeners();
     });
 
     // Listen to duration changes
-    _audioPlayer.onDurationChanged.listen((duration) {
-      _duration = duration;
-      notifyListeners();
+    _audioPlayer.durationStream.listen((duration) {
+      if (duration != null) {
+        debugPrint('🎵 Duration: $duration');
+        _duration = duration;
+        notifyListeners();
+      }
     });
 
     // Listen to position changes
-    _audioPlayer.onPositionChanged.listen((position) {
+    _audioPlayer.positionStream.listen((position) {
       _position = position;
       if (_duration.inMilliseconds > 0) {
         progress = position.inMilliseconds / _duration.inMilliseconds;
@@ -124,18 +156,47 @@ class AppController extends ChangeNotifier {
     });
 
     // Listen to completion
-    _audioPlayer.onPlayerComplete.listen((_) {
-      if (repeat) {
-        _audioPlayer.seek(Duration.zero);
-        _audioPlayer.resume();
-      } else {
-        next();
+    _audioPlayer.processingStateStream.listen((state) {
+      if (state == ProcessingState.completed) {
+        debugPrint('🎵 Track completed');
+        if (repeat) {
+          _audioPlayer.seek(Duration.zero);
+          _audioPlayer.play();
+        } else {
+          next();
+        }
       }
     });
   }
 
-  /// Search for music on YouTube
-  Future<void> searchYouTubeMusic(String query) async {
+  /// Convert Jamendo API response to Track object
+  Track _jamendoMapToTrack(Map<String, dynamic> json) {
+    return Track(
+      title: json['name'] ?? 'Unknown',
+      artist: json['artist_name'] ?? 'Unknown Artist',
+      duration: _formatDuration(json['duration'] ?? 0),
+      plays: '',
+      dateAdded: '',
+      coverColors: const [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+      audioUrl: json['audio'] ?? '',
+      thumbnailUrl: json['album_image'] ?? json['image'] ?? '',
+    );
+  }
+
+  /// Format duration from seconds to MM:SS
+  String _formatDuration(dynamic seconds) {
+    try {
+      final int sec = seconds is int ? seconds : int.parse(seconds.toString());
+      final minutes = sec ~/ 60;
+      final remainingSeconds = sec % 60;
+      return '$minutes:${remainingSeconds.toString().padLeft(2, '0')}';
+    } catch (e) {
+      return '0:00';
+    }
+  }
+
+  /// Search for music on Jamendo
+  Future<void> searchJamendoMusic(String query) async {
     if (query.trim().isEmpty) {
       searchResults = [];
       notifyListeners();
@@ -147,7 +208,8 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      searchResults = await _youtubeService.searchMusic(query);
+      final results = await _jamendoService.searchTracks(query);
+      searchResults = results.map((json) => _jamendoMapToTrack(json)).toList();
       isSearching = false;
       notifyListeners();
     } catch (e) {
@@ -164,7 +226,8 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      searchResults = await _youtubeService.searchArtist(artistName);
+      final results = await _jamendoService.searchArtist(artistName);
+      searchResults = results.map((json) => _jamendoMapToTrack(json)).toList();
       isSearching = false;
       notifyListeners();
     } catch (e) {
@@ -181,7 +244,8 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      searchResults = await _youtubeService.getTrendingMusic();
+      final results = await _jamendoService.getTrendingMusic();
+      searchResults = results.map((json) => _jamendoMapToTrack(json)).toList();
       isSearching = false;
       notifyListeners();
     } catch (e) {
@@ -191,21 +255,20 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  /// Play track from YouTube
-  Future<void> playYouTubeTrack(SearchResult result) async {
-    final track = result.toTrack();
+  /// Play track from Jamendo (now receives Track directly)
+  Future<void> playJamendoTrack(Track track) async {
     await playTrack(track);
   }
 
-  /// Play a personalized daily mix fetching at least 10 items from YouTube
+  /// Play a personalized daily mix fetching at least 10 items from Jamendo
   Future<bool> playDailyMix() async {
     try {
-      final terms = ['top hits', 'viral songs', 'new music', 'pop mix', 'lofi'];
+      final terms = ['jazz', 'electronic', 'rock', 'pop', 'ambient'];
       terms.shuffle();
-      final results = await _youtubeService.searchMusic(terms.first);
+      final results = await _jamendoService.fetchByGenre(terms.first);
       if (results.isNotEmpty) {
         results.shuffle();
-        final tracks = results.take(10).map((r) => r.toTrack()).toList();
+        final tracks = results.take(10).map((json) => _jamendoMapToTrack(json)).toList();
         playList(tracks);
         return true;
       }
@@ -232,113 +295,313 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> playTrack(Track t) async {
-    final i = _queue.indexWhere((x) => x.title == t.title);
+    // Match by audioUrl first (most specific), then fall back to title.
+    // This prevents a track from the saved queue with the same title
+    // being played instead of the freshly-clicked search result.
+    int i = -1;
+    if (t.audioUrl != null && t.audioUrl!.isNotEmpty) {
+      i = _queue.indexWhere((x) => x.audioUrl == t.audioUrl);
+    }
+    if (i < 0) {
+      i = _queue.indexWhere((x) => x.title == t.title && x.artist == t.artist);
+    }
+
     if (i >= 0) {
       _currentIndex = i;
     } else {
+      // Prepend the new track so it becomes index 0
       _queue = [t, ..._queue];
       _currentIndex = 0;
     }
-    
-    notifyListeners(); // Notify UI that current track changed
+
+    notifyListeners();
     await _playCurrentTrack();
   }
 
   Future<void> _playCurrentTrack() async {
     final track = currentTrack;
-    
+
+    debugPrint('🎵 ========================================');
+    debugPrint('🎵 Playing: ${track.title} | ${track.artist}');
+    debugPrint('🎵 audioUrl: ${track.audioUrl}');
+    debugPrint('🎵 ========================================');
+
+    audioError = null;
+    isLoadingTrack = true;
+    loadingTrackId = track.audioUrl;
+    notifyListeners();
+
     try {
       await _audioPlayer.stop();
-      
-      if (track.audioUrl != null && track.audioUrl!.isNotEmpty) {
-        // Check if it's a YouTube video ID (11 characters) or local file
-        if (track.audioUrl!.length == 11 || track.audioUrl!.contains('youtube') || !track.audioUrl!.contains('/')) {
-          // It's a YouTube video ID, get the audio stream URL
-          debugPrint('Getting YouTube audio stream for: ${track.audioUrl}');
+
+      final url = track.audioUrl;
+
+      // ── No URL at all ──────────────────────────────────────────────────────
+      if (url == null || url.isEmpty) {
+        debugPrint('⚠️ No audio URL for this track');
+        audioError = 'No audio source for this track.';
+        isLoadingTrack = false;
+        loadingTrackId = null;
+        notifyListeners();
+        return;
+      }
+
+      // ── Local device file  (absolute path starting with / or drive letter) ─
+      final isLocalFile = url.startsWith('/') ||
+          url.startsWith('file://') ||
+          (url.length > 2 && url[1] == ':'); // Windows C:\...
+
+      if (isLocalFile) {
+        debugPrint('🎵 Playing local device file: $url');
+        try {
+          // Clean up the file path
+          String filePath = url;
           
-          try {
-            final audioUrl = await _youtubeService.getAudioUrl(track.audioUrl!);
-            
-            if (audioUrl != null) {
-              debugPrint('Playing YouTube audio from: $audioUrl');
-              
-              // Try to play the audio
-              try {
-                await _audioPlayer.play(UrlSource(audioUrl));
-                isPlaying = true;
-                progress = 0;
-                _startTicker();
-                notifyListeners();
-                return;
-              } catch (playError) {
-                debugPrint('Error playing audio URL: $playError');
-                debugPrint('This might be a Windows permission issue. Try running as Administrator.');
-                // Continue to simulation fallback
-              }
-            } else {
-              debugPrint('Failed to get YouTube audio URL');
+          // Remove file:// prefix if present
+          if (filePath.startsWith('file://')) {
+            filePath = filePath.substring(7); // Remove 'file://'
+            // On Windows, file:///C:/path becomes C:/path
+            if (Platform.isWindows && filePath.startsWith('/')) {
+              filePath = filePath.substring(1);
             }
-          } catch (youtubeError) {
-            debugPrint('Error fetching YouTube audio: $youtubeError');
           }
           
-          // If YouTube fails, simulate playback
-          debugPrint('Falling back to simulated playback');
-          _simulatePlayback();
-          
-        } else {
-          // It's a local asset file
-          debugPrint('Playing local audio: ${track.audioUrl}');
-          try {
-            await _audioPlayer.play(AssetSource(track.audioUrl!.replaceFirst('assets/', '')));
-            isPlaying = true;
-            progress = 0;
-            _startTicker();
+          // Verify file exists
+          final file = File(filePath);
+          if (!await file.exists()) {
+            debugPrint('❌ File does not exist: $filePath');
+            audioError = 'File not found: ${file.path}';
+            isLoadingTrack = false;
+            loadingTrackId = null;
             notifyListeners();
             return;
-          } catch (assetError) {
-            debugPrint('Error playing local asset: $assetError');
-            debugPrint('File might not exist: ${track.audioUrl}');
-            _simulatePlayback();
           }
+          
+          debugPrint('📁 File exists: ${file.path}');
+          debugPrint('📊 File size: ${await file.length()} bytes');
+          
+          // Use AudioSource.file with File object
+          await _audioPlayer.setAudioSource(
+            AudioSource.file(file.path),
+            initialPosition: Duration.zero,
+            preload: true,
+          );
+          
+          await _audioPlayer.play();
+          debugPrint('✅ Local file playback started');
+          isPlaying = true;
+          progress = 0;
+          audioError = null;
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          _startTicker();
+          notifyListeners();
+          return;
+        } catch (e, stackTrace) {
+          debugPrint('❌ Local file error: $e');
+          debugPrint('Stack trace: $stackTrace');
+          audioError = 'Cannot play local file: ${e.toString()}';
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          notifyListeners();
+          return;
         }
-      } else {
-        // Fallback: simulate playback if no audio file
-        debugPrint('No audio URL, simulating playback');
-        _simulatePlayback();
       }
+
+      // ── Bundled asset  (e.g. "assets/music/song.mp3") ─────────────────────
+      if (url.startsWith('assets/')) {
+        debugPrint('🎵 Playing bundled asset: $url');
+        try {
+          await _audioPlayer.setAudioSource(AudioSource.asset(url));
+          await _audioPlayer.play();
+          debugPrint('✅ Asset playback started');
+          isPlaying = true;
+          progress = 0;
+          audioError = null;
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          _startTicker();
+          notifyListeners();
+          return;
+        } catch (e) {
+          debugPrint('❌ Asset error: $e');
+          audioError = 'Bundled audio file not found.';
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          notifyListeners();
+          return;
+        }
+      }
+
+      // ── Jamendo or Direct HTTP/HTTPS URL ───────────────────────────────────
+      if (url.startsWith('http://') || url.startsWith('https://')) {
+        debugPrint('🎵 Playing streaming URL: $url');
+        
+        // Check connectivity for streaming URLs
+        final hasInternet = await ConnectivityService.hasInternetConnection();
+        if (!hasInternet) {
+          debugPrint('❌ No internet');
+          audioError = 'No internet connection. Connect to a network and try again.';
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          notifyListeners();
+          return;
+        }
+        
+        try {
+          await _audioPlayer.setAudioSource(AudioSource.uri(Uri.parse(url)));
+          await _audioPlayer.play();
+          debugPrint('✅ Streaming playback started!');
+          isPlaying = true;
+          progress = 0;
+          audioError = null;
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          _startTicker();
+          notifyListeners();
+          return;
+        } catch (e) {
+          debugPrint('❌ Streaming playback error: $e');
+          audioError = 'Cannot play this stream: ${_friendlyError(e)}';
+          isLoadingTrack = false;
+          loadingTrackId = null;
+          notifyListeners();
+          return;
+        }
+      }
+
+      // ── Unknown format ─────────────────────────────────────────────────────
+      debugPrint('❌ Unrecognised audio URL format: $url');
+      audioError = 'Unsupported audio source format.';
+      isLoadingTrack = false;
+      loadingTrackId = null;
+      notifyListeners();
     } catch (e) {
-      debugPrint('Error in _playCurrentTrack: $e');
-      // Fallback to simulation if audio fails
-      _simulatePlayback();
+      debugPrint('❌ CRITICAL error in _playCurrentTrack: $e');
+      audioError = 'Unexpected error: ${_friendlyError(e)}';
+      isLoadingTrack = false;
+      loadingTrackId = null;
+      notifyListeners();
     }
   }
 
-  void _simulatePlayback() {
-    // Simulate playback for demo purposes
-    _duration = const Duration(minutes: 3, seconds: 42);
-    _position = Duration.zero;
-    isPlaying = true;
+  /// Convert raw exceptions to user-friendly messages
+  String _friendlyError(Object e) {
+    final msg = e.toString().toLowerCase();
+    if (msg.contains('network') || msg.contains('socket') || msg.contains('connection')) {
+      return 'Network error. Check your internet connection.';
+    }
+    if (msg.contains('format') || msg.contains('codec') || msg.contains('unsupported')) {
+      return 'Audio format not supported on this device.';
+    }
+    if (msg.contains('permission') || msg.contains('denied')) {
+      return 'Permission denied. Check app permissions.';
+    }
+    if (msg.contains('timeout')) {
+      return 'Request timed out. Try again.';
+    }
+    return e.toString().length > 80 ? '${e.toString().substring(0, 80)}...' : e.toString();
+  }
+
+
+  /// Add a local file track to the user's library (saves to Supabase liked_songs).
+  Future<void> addLocalTrackToLibrary(Track track) async {
+    // Add to liked tracks locally
+    _likedTracks.add(track.title);
+    notifyListeners();
+
+    // Persist to Supabase
+    if (SupabaseService.isAvailable && SupabaseService.isLoggedIn) {
+      try {
+        await SupabaseService.likeSong(track);
+        debugPrint('✅ Local track saved to Supabase: ${track.title}');
+      } catch (e) {
+        debugPrint('❌ Failed to save local track: $e');
+      }
+    }
+  }
+
+  /// Add a single track to the end of the queue (without playing it).
+  /// Persists to Supabase so it survives app restarts.
+  Future<void> addTrackToQueue(Track track) async {
+    // Avoid duplicates — if already in queue, don't add again
+    final alreadyIn = _queue.any((t) => t.audioUrl == track.audioUrl);
+    if (!alreadyIn) {
+      _queue = [..._queue, track];
+    }
+    notifyListeners();
+
+    // Persist to Supabase
+    if (SupabaseService.isAvailable && SupabaseService.isLoggedIn) {
+      try {
+        await SupabaseService.addToQueue(track, _queue.length - 1);
+        debugPrint('✅ Track added to Supabase queue: ${track.title}');
+      } catch (e) {
+        debugPrint('❌ Failed to persist queue: $e');
+      }
+    }
+  }
+
+  /// Remove track from queue at specific index
+  Future<void> removeFromQueue(int index) async {
+    if (index < 0 || index >= _queue.length) return;
     
-    // Simulate progress
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (!isPlaying) return;
-      
-      _position = Duration(milliseconds: _position.inMilliseconds + 500);
-      if (_position >= _duration) {
-        if (repeat) {
-          _position = Duration.zero;
-        } else {
-          next();
-        }
-      }
-      
-      if (_duration.inMilliseconds > 0) {
-        progress = _position.inMilliseconds / _duration.inMilliseconds;
-      }
-      notifyListeners();
-    });
+    // Don't allow removing the currently playing track
+    if (index == _currentIndex) {
+      debugPrint('⚠️ Cannot remove currently playing track');
+      return;
+    }
+    
+    _queue = [..._queue]..removeAt(index);
+    
+    // Adjust current index if needed
+    if (index < _currentIndex) {
+      _currentIndex--;
+    }
+    
+    notifyListeners();
+    
+    // Sync with Supabase
+    await _syncQueue();
+  }
+
+  /// Clear all tracks from queue except currently playing
+  Future<void> clearQueue() async {
+    if (_queue.isEmpty) return;
+    
+    final currentTrack = _queue[_currentIndex];
+    _queue = [currentTrack];
+    _currentIndex = 0;
+    
+    notifyListeners();
+    
+    // Sync with Supabase
+    await _syncQueue();
+  }
+
+  /// Reorder queue by moving track from oldIndex to newIndex
+  Future<void> reorderQueue(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 || oldIndex >= _queue.length) return;
+    if (newIndex < 0 || newIndex >= _queue.length) return;
+    if (oldIndex == newIndex) return;
+    
+    final track = _queue[oldIndex];
+    _queue = [..._queue]..removeAt(oldIndex);
+    _queue = [..._queue]..insert(newIndex, track);
+    
+    // Adjust current index if needed
+    if (oldIndex == _currentIndex) {
+      _currentIndex = newIndex;
+    } else if (oldIndex < _currentIndex && newIndex >= _currentIndex) {
+      _currentIndex--;
+    } else if (oldIndex > _currentIndex && newIndex <= _currentIndex) {
+      _currentIndex++;
+    }
+    
+    notifyListeners();
+    
+    // Sync with Supabase
+    await _syncQueue();
   }
 
   void playList(List<Track> tracks, {int startAt = 0}) {
@@ -352,10 +615,17 @@ class AppController extends ChangeNotifier {
   Future<void> togglePlay() async {
     if (isPlaying) {
       await _audioPlayer.pause();
+      isPlaying = false;
+      notifyListeners();
     } else {
-      await _audioPlayer.resume();
+      // If player is stopped (e.g. after an error), restart the track
+      final state = _audioPlayer.processingState;
+      if (state == ProcessingState.idle || state == ProcessingState.completed) {
+        await _playCurrentTrack();
+      } else {
+        await _audioPlayer.play();
+      }
     }
-    notifyListeners();
   }
 
   void next() {
@@ -391,13 +661,39 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setThemeMode(ThemeMode mode) {
+    _themeMode = mode;
+    notifyListeners();
+    debugPrint('🎨 Theme changed to: $mode');
+  }
+
   void toggleLike([String? title]) {
     final key = title ?? currentTrack.title;
     if (_likedTracks.contains(key)) {
       _likedTracks.remove(key);
+      _likedTrackObjects.removeWhere((t) => t.title == key);
       _syncLikedSong(key, false);
     } else {
       _likedTracks.add(key);
+      
+      // Find and store the full Track object
+      Track? track = _queue.cast<Track?>().firstWhere(
+        (t) => t?.title == key,
+        orElse: () => null,
+      );
+      
+      track ??= searchResults.cast<Track?>().firstWhere(
+        (t) => t?.title == key,
+        orElse: () => null,
+      );
+      
+      track ??= currentTrack;
+      
+      // Add to liked track objects if not already there
+      if (!_likedTrackObjects.any((t) => t.title == track!.title)) {
+        _likedTrackObjects.add(track);
+      }
+      
       _syncLikedSong(key, true);
     }
     notifyListeners();
@@ -445,54 +741,84 @@ class AppController extends ChangeNotifier {
   
   // ==================== SUPABASE SYNC ====================
   
-  /// Load data from Supabase
+  /// Load data from Supabase — called after every successful sign-in.
   Future<void> _loadSupabaseData() async {
     if (!SupabaseService.isAvailable || !SupabaseService.isLoggedIn) {
-      debugPrint('Supabase not available or user not logged in');
+      debugPrint('⚠️ _loadSupabaseData: not available or not logged in');
       return;
     }
-    
+
+    debugPrint('📥 Loading user data from Supabase...');
+
     try {
-      // Load liked songs
+      // Liked songs
       final likedSongs = await SupabaseService.getLikedSongs();
       _likedTracks.clear();
+      _likedTrackObjects.clear();
       _likedTracks.addAll(likedSongs.map((t) => t.title));
-      
-      // Load followed artists
+      _likedTrackObjects.addAll(likedSongs);
+      debugPrint('✅ Loaded ${likedSongs.length} liked songs');
+
+      // Followed artists
       final followedArtists = await SupabaseService.getFollowedArtists();
       _following.clear();
       _following.addAll(followedArtists);
-      
-      // Load queue
-      final queue = await SupabaseService.getQueue();
-      if (queue.isNotEmpty) {
-        _queue = queue;
-        _currentIndex = 0;
+      debugPrint('✅ Loaded ${followedArtists.length} followed artists');
+
+      // Queue — only restore if nothing is currently playing.
+      // Never overwrite the queue mid-playback; that's what causes the
+      // "wrong song plays" bug when loadUserData() fires on tokenRefreshed.
+      if (!isPlaying && !isLoadingTrack) {
+        final queue = await SupabaseService.getQueue();
+        if (queue.isNotEmpty) {
+          _queue = queue;
+          _currentIndex = 0;
+          debugPrint('✅ Loaded ${queue.length} tracks in queue');
+        }
+      } else {
+        debugPrint('⏭️ Skipping queue restore — playback in progress');
       }
-      
-      // Load albums
+
+      // Albums
       final albumsData = await SupabaseService.getUserAlbums();
       _userAlbums = [];
       for (final albumData in albumsData) {
-        final tracks = await SupabaseService.getAlbumTracks(albumData['id']);
+        final tracks = await SupabaseService.getAlbumTracks(
+            albumData['id'] as String);
+
+        // Safely parse hex colors — fall back to defaults if missing/malformed
+        Color parseColor(String? hex, Color fallback) {
+          if (hex == null || hex.isEmpty) return fallback;
+          try {
+            return Color(
+                int.parse(hex.replaceFirst('#', '0xFF')));
+          } catch (_) {
+            return fallback;
+          }
+        }
+
         _userAlbums.add(Album(
-          id: albumData['id'],
-          name: albumData['name'],
-          description: albumData['description'],
+          id: albumData['id'] as String,
+          name: albumData['name'] as String,
+          description: albumData['description'] as String?,
           coverColors: [
-            Color(int.parse(albumData['cover_color_1'].replaceFirst('#', '0xFF'))),
-            Color(int.parse(albumData['cover_color_2'].replaceFirst('#', '0xFF'))),
+            parseColor(albumData['cover_color_1'] as String?,
+                const Color(0xFF8B5CF6)),
+            parseColor(albumData['cover_color_2'] as String?,
+                const Color(0xFF6D28D9)),
           ],
-          isPublic: albumData['is_public'] ?? false,
-          createdAt: DateTime.parse(albumData['created_at']),
+          isPublic: albumData['is_public'] as bool? ?? false,
+          createdAt: DateTime.parse(albumData['created_at'] as String),
           tracks: tracks,
         ));
       }
-      
+      debugPrint('✅ Loaded ${_userAlbums.length} albums');
+
       notifyListeners();
-      debugPrint('✅ Loaded data from Supabase');
-    } catch (e) {
-      debugPrint('Error loading Supabase data: $e');
+      debugPrint('✅ All user data loaded from Supabase');
+    } catch (e, stack) {
+      debugPrint('❌ _loadSupabaseData error: $e');
+      debugPrint('   Stack: $stack');
     }
   }
   
@@ -502,16 +828,29 @@ class AppController extends ChangeNotifier {
     
     try {
       if (isLiked) {
-        final track = _queue.firstWhere(
-          (t) => t.title == title,
-          orElse: () => currentTrack,
+        // Try to find track in queue first
+        Track? track = _queue.cast<Track?>().firstWhere(
+          (t) => t?.title == title,
+          orElse: () => null,
         );
+        
+        // If not in queue, check search results
+        track ??= searchResults.cast<Track?>().firstWhere(
+          (t) => t?.title == title,
+          orElse: () => null,
+        );
+        
+        // If still not found, use current track
+        track ??= currentTrack;
+        
         await SupabaseService.likeSong(track);
+        debugPrint('✅ Liked song synced: ${track.title}');
       } else {
         await SupabaseService.unlikeSong(title);
+        debugPrint('✅ Unliked song synced: $title');
       }
     } catch (e) {
-      debugPrint('Error syncing liked song: $e');
+      debugPrint('❌ Error syncing liked song: $e');
     }
   }
   
@@ -531,7 +870,6 @@ class AppController extends ChangeNotifier {
   }
   
   /// Sync queue with Supabase
-  // ignore: unused_element
   Future<void> _syncQueue() async {
     if (!SupabaseService.isAvailable || !SupabaseService.isLoggedIn) return;
     
@@ -663,7 +1001,7 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _ticker?.cancel();
     _audioPlayer.dispose();
-    _youtubeService.dispose();
+    _jamendoService.dispose();
     super.dispose();
   }
 }

@@ -17,7 +17,7 @@ class AppBottomNav extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.4),
+        color: AppColors.getSurface(context).withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(28),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         boxShadow: [
@@ -31,15 +31,15 @@ class AppBottomNav extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _navItem(0, Icons.home_rounded, 'Home'),
-          _navItem(1, Icons.search_rounded, 'Search'),
-          _navItem(2, Icons.library_music_rounded, 'Library'),
+          _navItem(0, Icons.home_rounded, 'Home', context),
+          _navItem(1, Icons.search_rounded, 'Search', context),
+          _navItem(2, Icons.library_music_rounded, 'Library', context),
         ],
       ),
     );
   }
 
-  Widget _navItem(int i, IconData icon, String label) {
+  Widget _navItem(int i, IconData icon, String label, BuildContext context) {
     final selected = i == index;
     return InkWell(
       onTap: () => onSelect(i),
@@ -63,7 +63,7 @@ class AppBottomNav extends StatelessWidget {
             Icon(
               icon,
               size: 22,
-              color: selected ? AppColors.primary : AppColors.textMuted,
+              color: selected ? AppColors.primary : AppColors.getTextMuted(context),
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),

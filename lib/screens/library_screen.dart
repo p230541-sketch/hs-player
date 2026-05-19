@@ -19,7 +19,7 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   int _filter = 0;
-  static const _filters = ['Playlists', 'Artists', 'Albums', 'Liked Songs', 'Downloaded'];
+  static const _filters = ['Albums', 'Liked Songs'];
 
   @override
   Widget build(BuildContext context) {
@@ -30,17 +30,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         children: [
           _filterChips(),
           const SizedBox(height: 16),
-          if (_filter == 1) // Artists
-            _artistsSection()
-          else if (_filter == 2) // Albums
+          if (_filter == 0) // Albums
             _albumsSection()
-          else if (_filter == 3) // Liked Songs
-            _likedSongsSection()
-          else ...[
-            _featuredPlaylist(),
-            const SizedBox(height: 20),
-            _trackList(),
-          ],
+          else // Liked Songs
+            _likedSongsSection(),
         ],
       ),
     );
@@ -70,18 +63,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         colors: [AppColors.primary, AppColors.primaryDeep],
                       )
                     : null,
-                color: selected ? null : AppColors.surfaceAlt,
+                color: selected ? null : AppColors.getSurfaceAlt(context),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: selected
                       ? Colors.transparent
-                      : AppColors.divider.withValues(alpha: 0.6),
+                      : AppColors.getDivider(context).withValues(alpha: 0.6),
                 ),
               ),
               child: Text(
                 _filters[i],
                 style: TextStyle(
-                  color: selected ? Colors.white : AppColors.textSecondary,
+                  color: selected ? Colors.white : AppColors.getTextSecondary(context),
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -237,8 +230,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     children: [
                       Text(
                         album.name,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: AppColors.getTextPrimary(context),
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
@@ -249,8 +242,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       if (album.description != null)
                         Text(
                           album.description!,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
+                          style: TextStyle(
+                            color: AppColors.getTextMuted(context),
                             fontSize: 12,
                           ),
                           maxLines: 1,
@@ -262,13 +255,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           Icon(
                             album.isPublic ? Icons.public : Icons.lock_outline,
                             size: 12,
-                            color: AppColors.textMuted,
+                            color: AppColors.getTextMuted(context),
                           ),
                           const SizedBox(width: 4),
                           Text(
                             '${album.tracks.length} tracks',
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
+                            style: TextStyle(
+                              color: AppColors.getTextMuted(context),
                               fontSize: 11,
                             ),
                           ),
@@ -303,14 +296,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: AppColors.getSurface(context),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          title: const Text(
+          title: Text(
             'Create Album',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: AppColors.getTextPrimary(context),
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -319,12 +312,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
             children: [
               TextField(
                 controller: nameCtrl,
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: AppColors.getTextPrimary(context)),
                 decoration: InputDecoration(
                   labelText: 'Album Name',
-                  labelStyle: const TextStyle(color: AppColors.textMuted),
+                  labelStyle: TextStyle(color: AppColors.getTextMuted(context)),
                   filled: true,
-                  fillColor: AppColors.surfaceAlt,
+                  fillColor: AppColors.getSurfaceAlt(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -334,12 +327,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: descCtrl,
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: AppColors.getTextPrimary(context)),
                 decoration: InputDecoration(
                   labelText: 'Description (optional)',
-                  labelStyle: const TextStyle(color: AppColors.textMuted),
+                  labelStyle: TextStyle(color: AppColors.getTextMuted(context)),
                   filled: true,
-                  fillColor: AppColors.surfaceAlt,
+                  fillColor: AppColors.getSurfaceAlt(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -368,9 +361,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
+              child: Text(
                 'Cancel',
-                style: TextStyle(color: AppColors.textMuted),
+                style: TextStyle(color: AppColors.getTextMuted(context)),
               ),
             ),
             ElevatedButton(
@@ -438,6 +431,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
   
+  // ignore: unused_element
   Widget _artistsSection() {
     final ctrl = AppScope.of(context);
     final followedArtists = ctrl.followedArtists;
@@ -647,14 +641,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _likedSongsSection() {
     final ctrl = AppScope.of(context);
     
-    // Get all tracks that are liked
-    final allTracks = [
-      ...popularTracks,
-      ...playlistTracks,
-      ...ctrl.searchResults.map((r) => r.toTrack()),
-    ];
-    
-    final likedTracks = allTracks.where((track) => ctrl.isLiked(track.title)).toList();
+    // Get liked tracks from controller
+    final likedTracks = ctrl.likedTracks;
     
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -682,7 +670,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       MaterialPageRoute(
                         builder: (context) => AppScope(
                           controller: controller,
-                          child: LikedSongsScreen(),
+                          child: const LikedSongsScreen(),
                         ),
                       ),
                     );
@@ -848,7 +836,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         MaterialPageRoute(
                           builder: (context) => AppScope(
                             controller: controller,
-                            child: LikedSongsScreen(),
+                            child: const LikedSongsScreen(),
                           ),
                         ),
                       );
@@ -950,6 +938,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  // ignore: unused_element
   Widget _featuredPlaylist() {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -972,8 +961,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CoverArt(
-                colors: const [Color(0xFF5EEAD4), Color(0xFF0F766E)],
+              const CoverArt(
+                colors: [Color(0xFF5EEAD4), Color(0xFF0F766E)],
                 size: 96,
                 radius: 14,
                 icon: Icons.queue_music_rounded,
@@ -1182,6 +1171,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  // ignore: unused_element
   Widget _trackList() {
     final c = AppScope.of(context);
     return Padding(
