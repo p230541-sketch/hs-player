@@ -63,12 +63,15 @@ class _SearchScreenState extends State<SearchScreen> {
           const SizedBox(height: 16),
           _localMusicButton(context),
           const SizedBox(height: 24),
-          if (_query.isNotEmpty && c.searchResults.isNotEmpty)
-            _youtubeResults(c)
-          else if (_query.isNotEmpty && c.isSearching)
+          if (_query.isNotEmpty && c.isSearching)
             _loadingIndicator()
           else if (_query.isNotEmpty && c.searchError.isNotEmpty)
             _errorMessage(c.searchError)
+          else if (_query.isNotEmpty &&
+              (c.searchResults.isNotEmpty ||
+                  c.artistResults.isNotEmpty ||
+                  c.albumResults.isNotEmpty))
+            _resultsWithTabs(c)
           else if (_query.isNotEmpty)
             _searchResults(filteredRecents, filteredCats)
           else ...[
@@ -113,8 +116,9 @@ class _SearchScreenState extends State<SearchScreen> {
                   v.trim(),
                   Icons.search_rounded,
                 );
-                // Search Jamendo
+                // Search Jamendo across tracks, artists and albums
                 controller.searchJamendoMusic(v.trim());
+                controller.searchArtistsAndAlbums(v.trim());
               },
               decoration: InputDecoration(
                 isCollapsed: true,
@@ -349,6 +353,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onTap: () async {
                     _ctrl.text = s.name;
                     final controller = AppScope.of(context, listen: false);
+                    controller.searchArtistsAndAlbums(s.name);
                     await controller.searchJamendoMusic(s.name);
                     if (!context.mounted) return;
                     showSnack(context, 'Searching ${s.name}');
@@ -435,9 +440,10 @@ class _SearchScreenState extends State<SearchScreen> {
               onTap: () async {
                 final controller = AppScope.of(context, listen: false);
                 controller.addRecentSearch(cat.name, cat.icon);
-                
+
                 // Search for music by genre
                 _ctrl.text = cat.name;
+                controller.searchArtistsAndAlbums(cat.name);
                 await controller.searchJamendoMusic(cat.name);
                 
                 if (!context.mounted) return;
@@ -505,6 +511,232 @@ class _SearchScreenState extends State<SearchScreen> {
           },
         ),
       ],
+    );
+  }
+
+  Widget _resultsWithTabs(AppController c) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _resultTabs(c),
+        const SizedBox(height: 16),
+        if (c.searchTab == 0)
+          c.searchResults.isEmpty
+              ? _emptyResults('No songs found')
+              : _youtubeResults(c)
+        else if (c.searchTab == 1)
+          c.artistResults.isEmpty
+              ? _emptyResults('No artists found')
+              : _artistResults(c)
+        else
+          c.albumResults.isEmpty
+              ? _emptyResults('No albums found')
+              : _albumResults(c),
+      ],
+    );
+  }
+
+  Widget _resultTabs(AppController c) {
+    final tabs = [
+      ('Songs', c.searchResults.length),
+      ('Artists', c.artistResults.length),
+      ('Albums', c.albumResults.length),
+    ];
+    return SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          for (int i = 0; i < tabs.length; i++) ...[
+            GestureDetector(
+              onTap: () => c.setSearchTab(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: c.searchTab == i
+                      ? const LinearGradient(
+                          colors: [AppColors.primary, AppColors.primaryDeep])
+                      : null,
+                  color: c.searchTab == i
+                      ? null
+                      : AppColors.getSurfaceAlt(context),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: c.searchTab == i
+                        ? Colors.transparent
+                        : AppColors.getDivider(context).withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Text(
+                  '${tabs[i].$1} (${tabs[i].$2})',
+                  style: TextStyle(
+                    color: c.searchTab == i
+                        ? Colors.white
+                        : AppColors.getTextSecondary(context),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyResults(String message) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40),
+      child: Center(
+        child: Text(message,
+            style: TextStyle(
+                color: AppColors.getTextMuted(context), fontSize: 14)),
+      ),
+    );
+  }
+
+  Widget _artistResults(AppController c) {
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: c.artistResults.length,
+      itemBuilder: (context, i) {
+        final artist = c.artistResults[i];
+        final name = artist['name'] as String? ?? 'Unknown';
+        final image = artist['image'] as String?;
+        return InkWell(
+          onTap: () async {
+            showSnack(context, 'Loading $name…', icon: Icons.sync_rounded);
+            final ok = await c.playJamendoArtist(name);
+            if (!context.mounted) return;
+            showSnack(context, ok ? 'Playing $name' : 'No tracks found',
+                icon: ok ? Icons.play_arrow_rounded : Icons.info_outline_rounded);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                _circleImage(image, Icons.person_rounded),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.getTextPrimary(context),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Icon(Icons.play_arrow_rounded,
+                    color: AppColors.textMuted, size: 20),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _albumResults(AppController c) {
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: c.albumResults.length,
+      itemBuilder: (context, i) {
+        final album = c.albumResults[i];
+        final id = album['id']?.toString() ?? '';
+        final name = album['name'] as String? ?? 'Unknown';
+        final artistName = album['artist_name'] as String? ?? '';
+        final image = album['image'] as String?;
+        return InkWell(
+          onTap: () async {
+            showSnack(context, 'Loading $name…', icon: Icons.sync_rounded);
+            final ok = await c.playJamendoAlbumById(id);
+            if (!context.mounted) return;
+            showSnack(context, ok ? 'Playing $name' : 'No tracks found',
+                icon: ok ? Icons.play_arrow_rounded : Icons.info_outline_rounded);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                _squareImage(image),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.getTextPrimary(context),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        artistName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: AppColors.textMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.play_arrow_rounded,
+                    color: AppColors.textMuted, size: 20),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _circleImage(String? url, IconData fallback) {
+    final hasUrl = url != null && url.startsWith('http');
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.getSurfaceAlt(context),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasUrl
+          ? Image.network(url, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(fallback,
+                  color: AppColors.primarySoft, size: 22))
+          : Icon(fallback, color: AppColors.primarySoft, size: 22),
+    );
+  }
+
+  Widget _squareImage(String? url) {
+    final hasUrl = url != null && url.startsWith('http');
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: AppColors.getSurfaceAlt(context),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasUrl
+          ? Image.network(url, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Icon(Icons.album_rounded,
+                  color: AppColors.primarySoft, size: 24))
+          : const Icon(Icons.album_rounded,
+              color: AppColors.primarySoft, size: 24),
     );
   }
 

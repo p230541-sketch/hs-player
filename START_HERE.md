@@ -81,9 +81,9 @@ HS Player is a **cross-platform music streaming application** built with Flutter
 ### 🐛 Having Issues?
 
 **Common Problems**:
-- **Signup Error**: [QUICK_FIX.md](QUICK_FIX.md)
-- **Detailed Troubleshooting**: [docs/SIGNUP_FIX_FINAL.md](docs/SIGNUP_FIX_FINAL.md)
+- **Signup Error**: ensure all migrations (`001`–`004`) are applied in the Supabase SQL Editor
 - **Setup Issues**: [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)
+- **Full docs index**: [docs/INDEX.md](docs/INDEX.md)
 
 ---
 

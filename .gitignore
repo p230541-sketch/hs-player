@@ -48,6 +48,9 @@ windows/flutter/ephemeral/
 
 # Kiro IDE configuration
 .kiro/
+
+# Claude Code local settings & worktrees (build artifacts, machine-specific)
+.claude/
 CLEANUP_SUMMARY.md
 PRE_GITHUB_CHECKLIST.md
 VIEW_DATABASE_GUIDE.md

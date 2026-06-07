@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 
 import '../controller.dart';
-import '../widgets/cover_art.dart';
+import '../services/lyrics_service.dart';
+import '../widgets/track_artwork.dart';
 import '../widgets/feedback.dart';
 import 'queue_screen.dart';
 
@@ -43,11 +44,12 @@ class NowPlayingScreen extends StatelessWidget {
             children: [
               _topBar(context),
               const Spacer(),
-              CoverArt(
+              TrackArtwork(
+                thumbnailUrl: track.thumbnailUrl,
                 colors: track.coverColors,
                 size: 280,
                 radius: 24,
-                seed: 99,
+                seed: track.title.hashCode,
               ),
               const Spacer(),
               _trackInfo(context, c, track.title, track.artist, liked),
@@ -55,7 +57,9 @@ class NowPlayingScreen extends StatelessWidget {
               _slider(context, c, totalSec, track.duration),
               const SizedBox(height: 20),
               _controls(context, c),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
+              _volumeAndSpeed(context, c),
+              const SizedBox(height: 8),
               _bottomBar(context),
             ],
           ),
@@ -279,15 +283,95 @@ class NowPlayingScreen extends StatelessWidget {
         ),
         IconButton(
           onPressed: () {
-            c.toggleRepeat();
-            showSnack(context, c.repeat ? 'Repeat on' : 'Repeat off');
+            c.cycleRepeat();
+            showSnack(context, switch (c.repeatMode) {
+              RepeatMode.off => 'Repeat off',
+              RepeatMode.all => 'Repeat all',
+              RepeatMode.one => 'Repeat one',
+            });
           },
           icon: Icon(
-            Icons.repeat_rounded,
+            c.repeatMode == RepeatMode.one
+                ? Icons.repeat_one_rounded
+                : Icons.repeat_rounded,
             size: 22,
-            color: c.repeat ? AppColors.primary : AppColors.textSecondary,
+            color: c.repeatMode == RepeatMode.off
+                ? AppColors.textSecondary
+                : AppColors.primary,
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _volumeAndSpeed(BuildContext context, AppController c) {
+    return Row(
+      children: [
+        const Icon(Icons.volume_down_rounded,
+            color: AppColors.textMuted, size: 18),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+              activeTrackColor: AppColors.primary,
+              inactiveTrackColor: AppColors.getDivider(context),
+              thumbColor: AppColors.primarySoft,
+            ),
+            child: Slider(value: c.volume, onChanged: (v) => c.setVolume(v)),
+          ),
+        ),
+        const Icon(Icons.volume_up_rounded,
+            color: AppColors.textMuted, size: 18),
+        const SizedBox(width: 12),
+        GestureDetector(
+          onTap: () => _showSpeedSheet(context, c),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: AppColors.getSurfaceAlt(context).withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: AppColors.getDivider(context).withValues(alpha: 0.5)),
+            ),
+            child: Text(
+              '${_fmtSpeed(c.playbackSpeed)}×',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _fmtSpeed(double s) {
+    // 1.0 -> "1", 1.25 -> "1.25", 0.5 -> "0.5"
+    return s == s.roundToDouble() ? s.toInt().toString() : '$s';
+  }
+
+  void _showSpeedSheet(BuildContext context, AppController c) {
+    const speeds = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    showActionSheet(
+      context,
+      title: 'Playback speed',
+      actions: [
+        for (final s in speeds)
+          SheetAction(
+            icon: c.playbackSpeed == s
+                ? Icons.check_rounded
+                : Icons.speed_rounded,
+            label: '${_fmtSpeed(s)}×',
+            onTap: () {
+              c.setSpeed(s);
+              showSnack(context, 'Speed: ${_fmtSpeed(s)}×',
+                  icon: Icons.speed_rounded);
+            },
+          ),
       ],
     );
   }
@@ -376,6 +460,11 @@ class NowPlayingScreen extends StatelessWidget {
           },
         ),
         SheetAction(
+          icon: Icons.lyrics_rounded,
+          label: 'Lyrics',
+          onTap: () => _showLyrics(context, c.currentTrack.artist, c.currentTrack.title),
+        ),
+        SheetAction(
           icon: Icons.add_rounded,
           label: 'Add to queue',
           onTap: () async {
@@ -390,6 +479,34 @@ class NowPlayingScreen extends StatelessWidget {
           onTap: () => _showAddToAlbumDialog(context, c),
         ),
         SheetAction(
+          icon: c.isDownloaded(c.currentTrack.audioUrl)
+              ? Icons.download_done_rounded
+              : Icons.download_rounded,
+          label: c.isDownloaded(c.currentTrack.audioUrl)
+              ? 'Remove download'
+              : 'Download for offline',
+          onTap: () async {
+            final track = c.currentTrack;
+            final url = track.audioUrl;
+            if (url == null) return;
+            if (c.isDownloaded(url)) {
+              await c.removeDownload(url);
+              if (context.mounted) showSnack(context, 'Download removed');
+              return;
+            }
+            showSnack(context, 'Downloading "${track.title}"…',
+                icon: Icons.download_rounded);
+            final ok = await c.downloadTrack(track);
+            if (context.mounted) {
+              showSnack(
+                context,
+                ok ? 'Available offline' : 'Download failed',
+                icon: ok ? Icons.download_done_rounded : Icons.error_outline_rounded,
+              );
+            }
+          },
+        ),
+        SheetAction(
           icon: Icons.album_rounded,
           label: 'Go to album',
           onTap: () => showSnack(context, 'Opening album'),
@@ -401,10 +518,159 @@ class NowPlayingScreen extends StatelessWidget {
         ),
         SheetAction(
           icon: Icons.timer_rounded,
-          label: 'Sleep timer',
-          onTap: () => showSnack(context, 'Sleep timer set: 30 min'),
+          label: c.sleepTimerActive
+              ? 'Sleep timer (${_remainingLabel(c.sleepTimerRemaining)})'
+              : 'Sleep timer',
+          onTap: () => _showSleepTimerSheet(context, c),
         ),
       ],
+    );
+  }
+
+  static String _remainingLabel(Duration? d) {
+    if (d == null) return '';
+    final m = d.inMinutes;
+    return m >= 1 ? '$m min left' : '<1 min left';
+  }
+
+  void _showSleepTimerSheet(BuildContext context, AppController c) {
+    const options = <int>[5, 10, 15, 30, 45, 60];
+    showActionSheet(
+      context,
+      title: 'Sleep timer',
+      actions: [
+        for (final mins in options)
+          SheetAction(
+            icon: Icons.bedtime_rounded,
+            label: '$mins minutes',
+            onTap: () {
+              c.setSleepTimer(Duration(minutes: mins));
+              showSnack(context, 'Playback will stop in $mins min',
+                  icon: Icons.timer_rounded);
+            },
+          ),
+        if (c.sleepTimerActive)
+          SheetAction(
+            icon: Icons.timer_off_rounded,
+            label: 'Turn off timer',
+            onTap: () {
+              c.cancelSleepTimer();
+              showSnack(context, 'Sleep timer cancelled');
+            },
+          ),
+      ],
+    );
+  }
+
+  void _showLyrics(BuildContext context, String artist, String title) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.7,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (context, scrollController) {
+            return Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.textMuted,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Column(
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        artist,
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(color: AppColors.divider, height: 1),
+                Expanded(
+                  child: FutureBuilder<String?>(
+                    future: LyricsService.fetchLyrics(artist, title),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.primary),
+                        );
+                      }
+                      final lyrics = snapshot.data;
+                      if (lyrics == null) {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.lyrics_outlined,
+                                    size: 48,
+                                    color: AppColors.textMuted
+                                        .withValues(alpha: 0.6)),
+                                const SizedBox(height: 16),
+                                const Text(
+                                  'No lyrics found for this track',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+                      return ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+                        children: [
+                          Text(
+                            lyrics,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 16,
+                              height: 1.7,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 

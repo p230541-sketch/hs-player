@@ -5,6 +5,7 @@ import '../data.dart';
 import '../models.dart';
 import '../controller.dart';
 import '../widgets/cover_art.dart';
+import '../widgets/track_artwork.dart';
 import '../widgets/feedback.dart';
 import 'album_screen.dart';
 import 'liked_songs_screen.dart';
@@ -19,7 +20,7 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   int _filter = 0;
-  static const _filters = ['Albums', 'Liked Songs'];
+  static const _filters = ['Albums', 'Liked Songs', 'Downloads'];
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +33,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           const SizedBox(height: 16),
           if (_filter == 0) // Albums
             _albumsSection()
-          else // Liked Songs
-            _likedSongsSection(),
+          else if (_filter == 1) // Liked Songs
+            _likedSongsSection()
+          else // Downloads
+            _downloadsSection(),
         ],
       ),
     );
@@ -638,6 +641,120 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
   
+  Widget _downloadsSection() {
+    final ctrl = AppScope.of(context);
+    final downloads = ctrl.downloadedTracks;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Downloaded',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Available offline — no internet needed',
+            style: TextStyle(
+              color: AppColors.getTextMuted(context),
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (downloads.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(48),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.download_done_rounded,
+                      size: 64,
+                      color: AppColors.textMuted.withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'No downloads yet',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 16),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Tap the ⋯ menu on any track and choose\n"Download for offline"',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: downloads.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, i) {
+                final track = downloads[i];
+                return Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.getSurface(context),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: ListTile(
+                    onTap: () => ctrl.playTrack(track),
+                    leading: TrackArtwork(
+                      thumbnailUrl: track.thumbnailUrl,
+                      colors: track.coverColors,
+                      size: 48,
+                      radius: 8,
+                      icon: Icons.music_note_rounded,
+                      seed: track.title.hashCode,
+                    ),
+                    title: Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded,
+                          color: AppColors.textMuted),
+                      onPressed: () async {
+                        await ctrl.removeDownload(
+                            ctrl.sourceUrlForLocalTrack(track));
+                        if (context.mounted) {
+                          showSnack(context, 'Removed "${track.title}"');
+                        }
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _likedSongsSection() {
     final ctrl = AppScope.of(context);
     

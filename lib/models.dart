@@ -46,6 +46,41 @@ class Track {
       );
 
   bool get isEmpty => audioUrl == null || audioUrl!.isEmpty;
+
+  /// Serialize to a plain map for local persistence (recently played, downloads).
+  /// Cover colors are intentionally omitted — they're regenerated on load.
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'artist': artist,
+        'duration': duration,
+        'plays': plays,
+        'dateAdded': dateAdded,
+        'audioUrl': audioUrl,
+        'thumbnailUrl': thumbnailUrl,
+      };
+
+  factory Track.fromJson(Map<String, dynamic> json) => Track(
+        title: json['title'] as String? ?? 'Unknown',
+        artist: json['artist'] as String? ?? 'Unknown Artist',
+        duration: json['duration'] as String? ?? '0:00',
+        plays: json['plays'] as String? ?? '',
+        dateAdded: json['dateAdded'] as String? ?? '',
+        coverColors: const [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+        audioUrl: json['audioUrl'] as String?,
+        thumbnailUrl: json['thumbnailUrl'] as String?,
+      );
+
+  /// Copy of this track with the given fields replaced.
+  Track copyWith({String? audioUrl, String? thumbnailUrl}) => Track(
+        title: title,
+        artist: artist,
+        duration: duration,
+        plays: plays,
+        dateAdded: dateAdded,
+        coverColors: coverColors,
+        audioUrl: audioUrl ?? this.audioUrl,
+        thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      );
 }
 
 class Playlist {
@@ -110,6 +145,7 @@ class Album {
   final bool isPublic;
   final DateTime createdAt;
   final List<Track> tracks;
+  final String? creatorName; // username of the owner (for public/Explore albums)
 
   const Album({
     required this.id,
@@ -119,5 +155,24 @@ class Album {
     this.isPublic = false,
     required this.createdAt,
     this.tracks = const [],
+    this.creatorName,
   });
+
+  Album copyWith({
+    String? name,
+    String? description,
+    List<Color>? coverColors,
+    bool? isPublic,
+    List<Track>? tracks,
+  }) =>
+      Album(
+        id: id,
+        name: name ?? this.name,
+        description: description ?? this.description,
+        coverColors: coverColors ?? this.coverColors,
+        isPublic: isPublic ?? this.isPublic,
+        createdAt: createdAt,
+        tracks: tracks ?? this.tracks,
+        creatorName: creatorName,
+      );
 }

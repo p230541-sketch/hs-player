@@ -10,35 +10,50 @@ A modern, cross-platform music streaming application built with Flutter and Supa
 
 ## ✨ Features
 
-### 🎵 Music Streaming
+### 🎵 Music Streaming & Playback
 - Stream music from Jamendo's extensive library
-- High-quality audio playback
-- Search by tracks, artists, and albums
-- Browse curated playlists and genres
+- Background audio with lock-screen / notification media controls (Android, iOS, macOS)
+- Shuffle and 3-state repeat (off / all / one)
+- Playback speed (0.5×–2×) and volume control
+- Sleep timer
+- Scrollable lyrics (where available)
+- Gapless, reliable playback via `just_audio`
+
+### 🔎 Search & Discovery
+- Search across **tracks, artists, and albums** with result tabs
+- Browse by genre
+- "Made for you" mix seeded from what you like and play
+- Recently played history
+- Explore public playlists shared by the community
 
 ### 📚 Library Management
-- Create and manage custom albums
+- Create, **edit, and delete** albums (name, description, cover color, visibility)
+- Add / **remove** tracks and **drag-to-reorder**
 - Like songs and build your collection
 - Queue management with drag-and-drop
-- Local music file support
+- Local music file playback
 
-### 🔐 User Authentication
+### ⬇️ Offline Downloads
+- Download tracks for offline playback (audio + cached album art)
+- Dedicated **Downloads** tab; playback transparently uses local copies
+
+### 🔐 Account & Profile
 - Secure email/password authentication
 - Password reset with OTP verification
-- Session persistence across devices
-- Profile management
+- Session persistence across devices (with stale-session recovery)
+- Full profile screen: listening stats, editable display name, change password, **photo upload**
 
 ### 🎨 Modern UI
 - Beautiful dark and light themes
+- Real album artwork with graceful fallbacks
 - Smooth animations and transitions
 - Responsive design for all screen sizes
-- Intuitive navigation
 
 ### ☁️ Cloud Sync
-- Sync your library across devices
-- Real-time updates
-- Offline mode support
-- Secure data storage with Supabase
+- Sync your library across devices via Supabase
+- Row Level Security on all user data
+- Public album sharing & discovery
+- Avatar storage bucket
 
 ## 🚀 Quick Start
 
@@ -65,8 +80,11 @@ A modern, cross-platform music streaming application built with Flutter and Supa
    - Create a project at [supabase.com](https://supabase.com)
    - Copy `lib/config/supabase_config.dart.example` to `lib/config/supabase_config.dart`
    - Update with your credentials from Supabase Dashboard → Settings → API
-   - Run the database migration from `supabase/migrations/001_initial_schema.sql`
-   - Run `supabase/migrations/002_disable_trigger.sql`
+   - Run the migrations in order from `supabase/migrations/`:
+     - `001_initial_schema.sql`
+     - `002_disable_trigger.sql`
+     - `003_public_albums.sql` (public playlist discovery)
+     - `004_avatars.sql` (profile photo storage bucket)
 
 4. **Configure Jamendo**
    - Get your API key from [Jamendo Developer Portal](https://developer.jamendo.com)
@@ -96,7 +114,6 @@ For detailed setup instructions, see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)
 ### Configuration
 - **[Jamendo Setup](docs/JAMENDO_CLIENT_ID_SETUP.md)** - Get your Jamendo API key
 - **[Supabase Setup](docs/SUPABASE_ENABLE_EMAIL_OTP.md)** - Configure email authentication
-- **[Signup Fix](docs/SIGNUP_FIX_FINAL.md)** - Troubleshooting signup issues
 
 ### Additional Resources
 - **[Documentation Index](docs/INDEX.md)** - Complete documentation overview
@@ -169,7 +186,7 @@ static const String clientId = 'YOUR_CLIENT_ID';
 
 **Signup Errors**
 - Run `supabase/migrations/002_disable_trigger.sql` in Supabase SQL Editor
-- See [docs/SIGNUP_FIX_FINAL.md](docs/SIGNUP_FIX_FINAL.md) for details
+- Ensure all migrations (001–004) have been applied
 
 **Audio Playback Issues**
 - Check internet connection for streaming

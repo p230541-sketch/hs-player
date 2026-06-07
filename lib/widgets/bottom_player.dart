@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../controller.dart';
-import 'cover_art.dart';
+import 'track_artwork.dart';
 
 class MiniPlayer extends StatelessWidget {
   final VoidCallback onTap;
@@ -44,10 +44,12 @@ class MiniPlayer extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
               child: Row(
                 children: [
-                  CoverArt(
+                  TrackArtwork(
+                    thumbnailUrl: track.thumbnailUrl,
                     colors: track.coverColors,
                     size: 48,
                     radius: 10,
+                    seed: track.title.hashCode,
                   ),
                   const SizedBox(width: 12),
                   Expanded(

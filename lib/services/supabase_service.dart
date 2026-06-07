@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import '../models.dart';
@@ -39,10 +40,23 @@ class SupabaseService {
       _client = Supabase.instance.client;
       debugPrint('✅ Supabase initialised');
 
-      // Restore existing session (keeps user logged in across restarts)
+      // Restore existing session (keeps user logged in across restarts).
+      // A session persisted from a different/old project will fail to refresh,
+      // so verify it and clear it on failure — otherwise startup throws and the
+      // user is stuck. Falling through to the login screen is the safe default.
       final session = _client!.auth.currentSession;
       if (session != null) {
-        debugPrint('✅ Session restored for ${session.user.email}');
+        try {
+          if (session.isExpired) {
+            await _client!.auth.refreshSession();
+          }
+          debugPrint('✅ Session restored for ${session.user.email}');
+        } catch (e) {
+          debugPrint('⚠️ Stale/invalid session — signing out: $e');
+          try {
+            await _client!.auth.signOut();
+          } catch (_) {}
+        }
       }
 
       // Listen for auth events
@@ -268,6 +282,73 @@ class SupabaseService {
     }
   }
 
+  /// Fetch the current user's profile row (username, avatar_url).
+  static Future<Map<String, dynamic>?> getProfile() async {
+    if (!isAvailable || !isLoggedIn) return null;
+    try {
+      return await _client!
+          .from('profiles')
+          .select('id, username, avatar_url, created_at')
+          .eq('id', currentUser!.id)
+          .maybeSingle();
+    } catch (e) {
+      debugPrint('❌ getProfile: $e');
+      return null;
+    }
+  }
+
+  /// Update the user's display name in both the profiles table and the auth
+  /// user metadata (so the sidebar/session reflect it immediately).
+  static Future<bool> updateProfile({required String username}) async {
+    if (!isAvailable || !isLoggedIn) return false;
+    try {
+      await _client!
+          .from('profiles')
+          .update({'username': username}).eq('id', currentUser!.id);
+      await _client!.auth.updateUser(
+        UserAttributes(data: {'username': username}),
+      );
+      debugPrint('✅ Profile updated: $username');
+      return true;
+    } catch (e) {
+      debugPrint('❌ updateProfile: $e');
+      return false;
+    }
+  }
+
+  /// Upload an avatar image to the 'avatars' bucket and save its URL on the
+  /// profile + auth metadata. Returns the public URL, or null on failure.
+  static Future<String?> uploadAvatar(String filePath) async {
+    if (!isAvailable || !isLoggedIn) return null;
+    try {
+      final userId = currentUser!.id;
+      final ext = filePath.contains('.')
+          ? filePath.split('.').last.toLowerCase()
+          : 'jpg';
+      final objectPath = '$userId/avatar.$ext';
+
+      await _client!.storage.from('avatars').upload(
+            objectPath,
+            File(filePath),
+            fileOptions: const FileOptions(upsert: true),
+          );
+
+      // Cache-bust so the new image shows immediately.
+      final base = _client!.storage.from('avatars').getPublicUrl(objectPath);
+      final url = '$base?t=${DateTime.now().millisecondsSinceEpoch}';
+
+      await _client!
+          .from('profiles')
+          .update({'avatar_url': url}).eq('id', userId);
+      await _client!.auth.updateUser(UserAttributes(data: {'avatar_url': url}));
+      debugPrint('✅ Avatar uploaded: $url');
+      return url;
+    } catch (e) {
+      debugPrint('❌ uploadAvatar: $e');
+      return null;
+    }
+  }
+
   /// Update user password (used after clicking reset link).
   static Future<void> updatePassword(String newPassword) async {
     if (!isAvailable) return;
@@ -446,6 +527,112 @@ class SupabaseService {
       return true;
     } catch (e) {
       debugPrint('❌ addTrackToAlbum: $e');
+      return false;
+    }
+  }
+
+  /// Fetch public albums from all users for the Explore feed.
+  /// Returns raw rows enriched with a 'creator_name' field.
+  static Future<List<Map<String, dynamic>>> getPublicAlbums({int limit = 50}) async {
+    if (!isAvailable || !isLoggedIn) return [];
+    try {
+      final rows = List<Map<String, dynamic>>.from(await _client!
+          .from('albums')
+          .select()
+          .eq('is_public', true)
+          .order('created_at', ascending: false)
+          .limit(limit) as List);
+
+      if (rows.isEmpty) return rows;
+
+      // Resolve creator usernames in a single follow-up query.
+      final userIds =
+          rows.map((r) => r['user_id'] as String?).whereType<String>().toSet();
+      final profiles = List<Map<String, dynamic>>.from(await _client!
+          .from('profiles')
+          .select('id, username')
+          .inFilter('id', userIds.toList()) as List);
+      final nameById = {
+        for (final p in profiles) p['id'] as String: p['username'] as String?
+      };
+
+      for (final r in rows) {
+        r['creator_name'] = nameById[r['user_id']] ?? 'Unknown';
+      }
+      return rows;
+    } catch (e) {
+      debugPrint('❌ getPublicAlbums: $e');
+      return [];
+    }
+  }
+
+  /// Update an album's details. Only non-null fields are changed.
+  static Future<bool> updateAlbum({
+    required String albumId,
+    String? name,
+    String? description,
+    bool? isPublic,
+    String? coverColor1,
+    String? coverColor2,
+  }) async {
+    if (!isAvailable || !isLoggedIn) return false;
+    try {
+      final updates = <String, dynamic>{};
+      if (name != null) updates['name'] = name;
+      if (description != null) updates['description'] = description;
+      if (isPublic != null) updates['is_public'] = isPublic;
+      if (coverColor1 != null) updates['cover_color_1'] = coverColor1;
+      if (coverColor2 != null) updates['cover_color_2'] = coverColor2;
+      if (updates.isEmpty) return true;
+
+      await _client!
+          .from('albums')
+          .update(updates)
+          .eq('id', albumId)
+          .eq('user_id', currentUser!.id);
+      return true;
+    } catch (e) {
+      debugPrint('❌ updateAlbum: $e');
+      return false;
+    }
+  }
+
+  /// Delete an album (album_tracks are removed via ON DELETE CASCADE).
+  static Future<bool> deleteAlbum(String albumId) async {
+    if (!isAvailable || !isLoggedIn) return false;
+    try {
+      await _client!
+          .from('albums')
+          .delete()
+          .eq('id', albumId)
+          .eq('user_id', currentUser!.id);
+      return true;
+    } catch (e) {
+      debugPrint('❌ deleteAlbum: $e');
+      return false;
+    }
+  }
+
+  /// Replace an album's track list (used for remove + reorder). Clears the
+  /// existing rows and re-inserts in the given order.
+  static Future<bool> setAlbumTracks(String albumId, List<Track> tracks) async {
+    if (!isAvailable || !isLoggedIn) return false;
+    try {
+      await _client!.from('album_tracks').delete().eq('album_id', albumId);
+      for (int i = 0; i < tracks.length; i++) {
+        await _client!.from('album_tracks').insert({
+          'album_id': albumId,
+          'song_title': tracks[i].title,
+          'artist': tracks[i].artist,
+          'duration': tracks[i].duration,
+          'audio_url': tracks[i].audioUrl,
+          'thumbnail_url': tracks[i].thumbnailUrl,
+          'track_number': i + 1,
+        });
+      }
+      return true;
+    } catch (e) {
+      debugPrint('❌ setAlbumTracks: $e');
       return false;
     }
   }

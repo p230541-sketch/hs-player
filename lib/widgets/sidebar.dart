@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../controller.dart';
 import '../screens/liked_songs_screen.dart';
+import '../screens/profile_screen.dart';
 import '../services/supabase_service.dart';
 import 'feedback.dart';
 
@@ -148,10 +149,26 @@ class AppDrawerPanel extends StatelessWidget {
         user?.userMetadata?['full_name'] as String? ??
         (email.contains('@') ? email.split('@')[0] : 'User');
     final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
+    final avatarUrl = user?.userMetadata?['avatar_url'] as String?;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          final controller = AppScope.of(context, listen: false);
+          Navigator.of(context).pop(); // close the drawer
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (ctx) => AppScope(
+                controller: controller,
+                child: ProfileScreen(onLogout: onLogout),
+              ),
+            ),
+          );
+        },
+        child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -176,16 +193,14 @@ class AppDrawerPanel extends StatelessWidget {
                   colors: [AppColors.primary, AppColors.primaryDeep],
                 ),
               ),
-              child: Center(
-                child: Text(
-                  initial,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              clipBehavior: Clip.antiAlias,
+              child: (avatarUrl != null && avatarUrl.isNotEmpty)
+                  ? Image.network(
+                      avatarUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _avatarInitial(initial),
+                    )
+                  : _avatarInitial(initial),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -216,6 +231,20 @@ class AppDrawerPanel extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        ),
+      ),
+    );
+  }
+
+  Widget _avatarInitial(String initial) {
+    return Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

@@ -10,10 +10,13 @@
 ///   4. All auth state changes handled automatically via StreamBuilder
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:app_links/app_links.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'theme.dart';
 import 'app_shell.dart';
 import 'controller.dart';
@@ -23,10 +26,29 @@ import 'screens/reset_password_screen.dart';
 import 'services/supabase_service.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  // Initialize Supabase — restores session automatically via PKCE flow
-  await SupabaseService.initialize();
-  runApp(const HSPlayerApp());
+  // Run inside a guarded zone so uncaught async errors (e.g. a Supabase auth
+  // token refresh failing when offline or with a stale session) are logged
+  // rather than surfacing as an unhandled-exception crash.
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+
+    // Initialize background audio so playback shows lock-screen / notification
+    // controls and responds to headset & Bluetooth media buttons.
+    // Only supported on Android / iOS / macOS — skip on desktop & web.
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) {
+      await JustAudioBackground.init(
+        androidNotificationChannelId: 'com.hsplayer.audio',
+        androidNotificationChannelName: 'HS Player playback',
+        androidNotificationOngoing: true,
+      );
+    }
+
+    // Initialize Supabase — restores session automatically via PKCE flow
+    await SupabaseService.initialize();
+    runApp(const HSPlayerApp());
+  }, (error, stack) {
+    debugPrint('⚠️ Uncaught (handled): $error');
+  });
 }
 
 class HSPlayerApp extends StatefulWidget {
